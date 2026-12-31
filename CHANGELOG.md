@@ -44,7 +44,7 @@ use test (see `docs/status.md`).
 
 - New `coredir-shell-host.exe` + `coredir-shell.exe`: taskbar, Start menu with name-index search, Run box, tray icon, Win+E / Win+R / Win+D, hide/show Explorer taskbar, watchdog, `--start` / `--stop` / `--status`. Not started on the build PC; many shell parts are not built (see `docs/shell-mode.md`).
 - New `coredir-setup.exe`: per-user installer without admin, HKCU-only uninstall entry, optional HKCU shell startup and folder context menu, uninstaller that keeps data by default. Packed x64 installer: `dist/CoreDirSetup-x64.exe`, 6,721,092 B.
-- New `coredir-update` engine and CLI: manifest, version check, skip version, daily interval, download with SHA-256 check, state file. Not wired into the app window yet.
+- New `coredir-update` engine and CLI: manifest, version check, skip version, daily interval, download with SHA-256 check, state file. Wired into the app window in D-108 (F12 Updates panel).
 - Release files: `LICENSE`, `THIRD-PARTY-NOTICES.md`, `docs/signing.md`, `docs/shell-mode.md`, `docs/installer.md`, this changelog.
 
 ### Fixes
