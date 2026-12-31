@@ -1,0 +1,22 @@
+[package]
+name = "coredir-contentd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CoreDir content index helper: owns the tantivy content index, started on first content search, closes after 10 minutes idle."
+
+[[bin]]
+name = "coredir-contentd"
+path = "src/main.rs"
+
+[dependencies]
+coredir-content.workspace = true
+serde_json.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

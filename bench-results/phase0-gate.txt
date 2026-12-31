@@ -1,0 +1,4 @@
+Phase 0 exit gate (from bench-results/phase0-core-runs.csv)
+  open 100,000 files, warm: median 32.71 ms over 5 runs  (limit <= 70 ms)  -> PASS
+  private memory, 100,000 rows: median 17.70 MB over 5 runs  (full pass <= 35 MB, pass with work <= 50 MB)  -> FULL PASS
+PHASE 0 GATE: PASS

@@ -1,0 +1,12 @@
+Phase 1E gate (from bench-results/phase1e-runs.csv)
+  copy 10,000 small files <= 800 ms: median 1904.67 ms (10000 files, 40960000 bytes, failed 0, ok 1, attrs ok 1, times ok 1, 5 runs) -> FAIL
+  copy one 4.3 GiB file <= 1300 ms: median 1050.57 ms (4617089024 bytes, size ok 1, content ok 1, attrs ok 1, times ok 1, failed 0, ok 1) -> PASS
+  delete (Recycle Bin) 20,000 files <= 500 ms: median 10784.76 ms (20000 files, failed 0, ok 1) -> FAIL
+  undo restores 20,000 files <= 2000 ms: median 6747.90 ms (20000 restored, 20000 back in the folder, failed 0, ok 1) -> FAIL
+  20 forced kills: 0 bad files, 0 broken undo entries, 0 not restored (kill_pass 1) -> PASS
+PHASE 1E GATE: STOP
+  Comparison with saved baselines (medians from CSV files, not re-run):
+    copy-10k / copy_ms: CoreDir 1904.7 ms (n=5) | File Explorer 30925 ms (n=5, PARTIAL, CoreDir 16.24x faster) | rustyfiles 5064 ms (n=5, CoreDir 2.66x faster)
+    copy-large / copy_ms: CoreDir 1050.6 ms (n=5) | File Explorer 4603.4 ms (n=2, PARTIAL, CoreDir 4.38x faster) | rustyfiles 7427.6 ms (n=5, CoreDir 7.07x faster)
+    delete-20k / delete_ms: CoreDir 10784.8 ms (n=5) | File Explorer 84652 ms (n=1, PARTIAL, CoreDir 7.85x faster) | rustyfiles 54155.1 ms (n=5, CoreDir 5.02x faster)
+    delete-20k / undo_ms: CoreDir 6747.9 ms (n=5) | File Explorer not measured | rustyfiles 9966.6 ms (n=5, CoreDir 1.48x faster)

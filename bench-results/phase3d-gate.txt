@@ -1,0 +1,9 @@
+Phase 3D gate (from bench-results/phase3d-runs.csv)
+  jobs-sync / mirror_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
+  jobs-sync / second_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
+  jobs-sync / second_ms: median 1.798 (5 runs) limit 0..30000 ms -> PASS
+  jobs-sync / guard_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
+  jobs-sync / resume_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
+  jobs-sync / dry_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
+PHASE 3D GATE: PASS
+  Comparison with saved baselines: File Explorer and rustyfiles not measured for these scenarios

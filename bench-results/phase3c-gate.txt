@@ -1,0 +1,7 @@
+Phase 3C gate (from bench-results/phase3c-runs.csv)
+  vault-trash / restore_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
+  vault-trash / recycle_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
+  vault-trash / cap_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
+  vault-trash / disable_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
+PHASE 3C GATE: PASS
+  Comparison with saved baselines: File Explorer and rustyfiles not measured for these scenarios

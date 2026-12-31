@@ -1,0 +1,16 @@
+[package]
+name = "coredir-archive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CoreDir archive reader: browse and extract ZIP, 7z, RAR, tar and tar.gz without UI. Uses rarchive (MIT, by the rustyfiles author) and tar."
+
+[dependencies]
+coredir-core.workspace = true
+rarchive = "0.1.2"
+tar = "0.4"
+flate2 = "1"
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
+
+[dev-dependencies]
+zip = "0.6"

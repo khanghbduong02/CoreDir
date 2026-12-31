@@ -1,0 +1,8 @@
+{
+  "version": "0.1.0",
+  "url": "https://github.com/khanghbduong02/CoreDir/releases/latest/download/CoreDirSetup-x64.exe",
+  "sha256": "f3ae3f8a39c1f1f160566373b1afc68312acd3507555b8b6b46028faf0414ba3",
+  "notes": "First public release of CoreDir: tabs and dual pane, three views, instant search across millions of names and inside documents, a preview pane for images, text, video and PDF, archive browsing and extraction for ZIP, 7z, RAR, tar and tar.gz, per-file versions, an opt-in Delete Vault, mirror/two-way/backup jobs, themes, Open in Terminal, Copy path, Duplicate, and an in-app updater in the F12 Updates panel (check now, download and install, restart and update, skip version, automatic check once a day).",
+  "published": "2026-12-31",
+  "size": 7047631
+}

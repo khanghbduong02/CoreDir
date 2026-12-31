@@ -1,0 +1,8 @@
+Phase 1D gate (from bench-results/phase1d-runs.csv)
+  icon cache <= 4 MB: median 0.01 MB open, 3.99 MB after 800-icon flood (353 evictions, 4 real icons) -> PASS
+  menu with 20 handlers opens <= 60 ms: median 0.08 ms (20 items, 5 runs) -> PASS
+  real system menu builds <= 60 ms: median 15.11 ms (built: 1) -> PASS
+  hung handler caught <= 2000 ms, window stays responsive (ping <= 100 ms): median 1900.1 ms catch, fallback 1, ping max 0.86 ms (5 runs) -> PASS
+  5,000 photos open warm <= 120 ms: median 6.81 ms (5000 rows, 37 painted, 5 runs) -> PASS
+PHASE 1D GATE: PASS
+  Comparison with saved baselines: File Explorer and rustyfiles not measured for these scenarios

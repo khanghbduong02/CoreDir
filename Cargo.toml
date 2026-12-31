@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/coredir-core",
+    "crates/coredir-archive",
+    "crates/coredir-fs",
+    "crates/coredir-index",
+    "crates/coredir-content",
+    "crates/coredir-versions",
+    "crates/coredir-vault",
+    "crates/coredir-jobs",
+    "crates/coredir-ui",
+    "crates/coredir-update",
+    "apps/coredir",
+    "apps/coredir-preview",
+    "apps/coredir-contentd",
+    "apps/coredir-shell-host",
+    "apps/coredir-setup",
+    "tools/bench",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+coredir-core = { path = "crates/coredir-core" }
+coredir-archive = { path = "crates/coredir-archive" }
+coredir-fs = { path = "crates/coredir-fs" }
+coredir-index = { path = "crates/coredir-index" }
+coredir-content = { path = "crates/coredir-content" }
+coredir-versions = { path = "crates/coredir-versions" }
+coredir-vault = { path = "crates/coredir-vault" }
+coredir-jobs = { path = "crates/coredir-jobs" }
+coredir-ui = { path = "crates/coredir-ui" }
+coredir-update = { path = "crates/coredir-update" }
+memmap2 = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows = "0.58"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

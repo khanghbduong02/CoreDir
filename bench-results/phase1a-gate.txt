@@ -1,0 +1,5 @@
+Phase 1A gate (from bench-results/phase1a-runs.csv)
+  empty window private memory: median 12.25 MB over 5 runs  (limit <= 22 MB)  -> PASS
+  cold empty open: median 6.66 ms over 5 runs  (limit <= 120 ms)  -> PASS
+  idle CPU, empty window: median 0.00% over 5 runs  (limit == 0%)  -> PASS
+PHASE 1A GATE: PASS

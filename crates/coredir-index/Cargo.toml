@@ -1,0 +1,17 @@
+[package]
+name = "coredir-index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CoreDir name index: memory-mapped .cdix file (name dictionary, sorted entries, 4 KB blocks), builder and query. No UI."
+
+[dependencies]
+memmap2.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Threading",
+] }

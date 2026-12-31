@@ -1,0 +1,7 @@
+Phase 1B gate (from bench-results/phase1b-runs.csv)
+  open 100,000 files, warm: median 24.86 ms over 5 runs  (limit <= 70 ms)  -> PASS
+  open 100,000 files, cold: median 30.45 ms over 5 runs  (limit <= 160 ms)  -> PASS
+  private memory, 100,000 rows: median 18.04 MB over 5 runs  (limit <= 35 MB)  -> PASS
+  painted rows per frame (scroll): median 39.00 over 5 runs  (limit 30..50 rows)  -> PASS
+  max painted rows in a session: median 39.00 over 5 runs  (limit <= 50 rows)  -> PASS
+PHASE 1B GATE: PASS

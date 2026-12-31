@@ -1,0 +1,11 @@
+[package]
+name = "coredir-content"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CoreDir content search: text extractors (text, code, HTML, DOCX, XLSX, PPTX, PDF) and a tantivy index. No UI."
+
+[dependencies]
+tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression"] }
+zip = "0.6"
+pdf-extract = "0.12"

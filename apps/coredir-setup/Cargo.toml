@@ -1,0 +1,24 @@
+[package]
+name = "coredir-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CoreDir per-user installer, packer and uninstaller. No admin rights; writes only HKCU keys when registry mode is on."
+
+[[bin]]
+name = "coredir-setup"
+path = "src/main.rs"
+
+[dependencies]
+flate2 = "1"
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }

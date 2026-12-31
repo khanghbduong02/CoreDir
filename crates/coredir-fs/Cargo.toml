@@ -1,0 +1,21 @@
+[package]
+name = "coredir-fs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CoreDir file system layer: directory listing on an I/O completion port worker pool, and the file operations engine (copy, move, Recycle Bin delete, undo journal). No UI."
+
+[dependencies]
+coredir-core.workspace = true
+coredir-archive.workspace = true
+windows = { workspace = true, features = [
+    "Wdk_Storage_FileSystem",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

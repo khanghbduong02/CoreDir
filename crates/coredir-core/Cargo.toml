@@ -1,0 +1,8 @@
+[package]
+name = "coredir-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CoreDir core: flat file-list arena, sorting, path building, settings, crash log, time. No UI, no Win32 calls."
+
+[dependencies]

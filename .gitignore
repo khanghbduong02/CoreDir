@@ -1,0 +1,6 @@
+/target/
+/data/
+/dist/
+/file_*.dat
+/NVIDIA Corporation/
+*.pdb

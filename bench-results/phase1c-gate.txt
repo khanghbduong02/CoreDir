@@ -1,0 +1,6 @@
+Phase 1C gate (from bench-results/phase1c-runs.csv)
+  empty window private memory: median 12.52 MB over 5 runs  (limit <= 22 MB)  -> PASS
+  one extra tab on 100,000 rows: median 0.25 MB added over 5 runs  (limit <= 2 MB)  -> PASS
+  9 extra tabs open on 100,000 rows: median 20.71 ms over 5 runs  (limit <= 200 ms)  -> PASS
+  50 open/close tab cycles: median 0.43 MB memory growth over 5 runs  (limit <= 2 MB)  -> PASS
+PHASE 1C GATE: PASS
