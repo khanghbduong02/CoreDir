@@ -1,6 +1,6 @@
 # CoreDir Phase 2A benchmark results
 
-Generated 2026-12-31T09:58:01Z from `bench-results/phase2a-runs.csv`.
+Generated 2026-12-31T23:24:07Z from `bench-results/phase2a-runs.csv`.
 
 Test PC: Intel(R) Core(TM) i9-14900KF (24/32 threads), 32 GB RAM, Patriot P400L 2000GB + Micron_5400_MTFDDAV480TGA, Microsoft Windows 11 Home, 26300.10251 26H2, en-US
 
@@ -10,35 +10,35 @@ Memory values follow the notes per metric: `private_ws_mb` is the private workin
 
 | Target | Version | Scenario | Metric | Unit | Median | Min | Max | Runs | Target limit | Status | File Explorer | rustyfiles |
 |---|---|---|---|---|---:|---:|---:|---:|---|---|---|---|
-| coredir | coredir 0.1.0 | index-query-5m | `entries` | entries | 5000000 | 5000000 | 5000000 | 5 | 5000000..5000000 entries | PASS | — | — |
-| coredir | coredir 0.1.0 | index-query-5m | `folders` | folders | 1001 | 1001 | 1001 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-query-5m | `index_mb` | MB | 394.266 | 394.266 | 394.266 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-query-5m | `index_ram_mb` | MB | 3.923 | 3.923 | 3.923 | 5 | 0..6 MB | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | index-query-5m | `names` | names | 5001001 | 5001001 | 5001001 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-query-5m | `queries` | queries | 25 | 25 | 25 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-query-5m | `query_max_ms` | ms | 0.443 | 0.394 | 37.793 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-query-5m | `query_ms` | ms | 0.141 | 0.14 | 2.308 | 5 | 0..20 ms | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | index-query-5m | `query_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-query-5m | `type_ms` | ms | 30.03 | 30.022 | 31.417 | 5 | 0..50 ms | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | index-build-100k | `build_ms` | ms | 95.416 | 91.3 | 180.071 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-100k | `build_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-build-100k | `entries` | files | 100000 | 100000 | 100000 | 5 | 100000..100000 files | PASS | — | — |
-| coredir | coredir 0.1.0 | index-build-100k | `files_scanned` | files | 100000 | 100000 | 100000 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-100k | `folders` | folders | 0 | 0 | 0 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-100k | `index_mb` | MB | 9.051 | 9.051 | 9.051 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-100k | `scan_errors` | errors | 0 | 0 | 0 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-100k | `scan_ms` | ms | 36.016 | 34.562 | 123.307 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-100k | `write_ms` | ms | 56.886 | 56.738 | 60.773 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-1m | `build_ms` | ms | 1033.652 | 1022.568 | 2644.02 | 5 | 0..60000 ms | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | index-build-1m | `build_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-build-1m | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-1m | `entries` | files | 1000000 | 1000000 | 1000000 | 5 | 1000000..1000000 files | PASS | — | — |
-| coredir | coredir 0.1.0 | index-build-1m | `files_scanned` | files | 1000000 | 1000000 | 1000000 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-1m | `folders` | folders | 1000 | 1000 | 1000 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-1m | `index_mb` | MB | 90.133 | 90.133 | 90.133 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-1m | `scan_errors` | errors | 0 | 0 | 0 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-1m | `scan_ms` | ms | 366.448 | 363.294 | 1984.275 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-build-1m | `write_ms` | ms | 662.059 | 657.266 | 676.698 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-query-5m | `entries` | entries | 5000000 | 5000000 | 5000000 | 5 | 5000000..5000000 entries | PASS | — | — |
+| coredir | coredir 0.2.0 | index-query-5m | `folders` | folders | 1001 | 1001 | 1001 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-query-5m | `index_mb` | MB | 394.266 | 394.266 | 394.266 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-query-5m | `index_ram_mb` | MB | 3.923 | 3.923 | 3.923 | 5 | 0..6 MB | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | index-query-5m | `names` | names | 5001001 | 5001001 | 5001001 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-query-5m | `queries` | queries | 25 | 25 | 25 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-query-5m | `query_max_ms` | ms | 0.434 | 0.41 | 0.745 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-query-5m | `query_ms` | ms | 0.142 | 0.14 | 0.238 | 5 | 0..20 ms | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | index-query-5m | `query_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-query-5m | `type_ms` | ms | 30.044 | 30.022 | 30.072 | 5 | 0..50 ms | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | index-build-100k | `build_ms` | ms | 82.966 | 77.852 | 93.401 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-100k | `build_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-build-100k | `entries` | files | 100000 | 100000 | 100000 | 5 | 100000..100000 files | PASS | — | — |
+| coredir | coredir 0.2.0 | index-build-100k | `files_scanned` | files | 100000 | 100000 | 100000 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-100k | `folders` | folders | 0 | 0 | 0 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-100k | `index_mb` | MB | 9.051 | 9.051 | 9.051 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-100k | `scan_errors` | errors | 0 | 0 | 0 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-100k | `scan_ms` | ms | 24.201 | 22.06 | 28.14 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-100k | `write_ms` | ms | 58.753 | 55.459 | 66.611 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-1m | `build_ms` | ms | 1013.138 | 941.489 | 1070.215 | 5 | 0..60000 ms | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | index-build-1m | `build_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-build-1m | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-1m | `entries` | files | 1000000 | 1000000 | 1000000 | 5 | 1000000..1000000 files | PASS | — | — |
+| coredir | coredir 0.2.0 | index-build-1m | `files_scanned` | files | 1000000 | 1000000 | 1000000 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-1m | `folders` | folders | 1000 | 1000 | 1000 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-1m | `index_mb` | MB | 90.133 | 90.133 | 90.133 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-1m | `scan_errors` | errors | 0 | 0 | 0 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-1m | `scan_ms` | ms | 306.843 | 289.914 | 316.232 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-build-1m | `write_ms` | ms | 706.366 | 647.05 | 763.139 | 5 |  |  | — | — |
 | coredir | coredir 0.1.0 | index-build-1m-admin | `build_ms` | ms | 2487.902 | 2418.153 | 4588.519 | 5 | 0..5000 ms | PASS | not measured | not measured |
 | coredir | coredir 0.1.0 | index-build-1m-admin | `build_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
 | coredir | coredir 0.1.0 | index-build-1m-admin | `elevated` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
@@ -52,44 +52,44 @@ Memory values follow the notes per metric: `private_ws_mb` is the private workin
 | coredir | coredir 0.1.0 | index-build-1m-admin | `mft_records` | records | 2126336 | 2126336 | 2126336 | 5 |  |  | — | — |
 | coredir | coredir 0.1.0 | index-build-1m-admin | `scan_errors` | errors | 0 | 0 | 0 | 5 |  |  | — | — |
 | coredir | coredir 0.1.0 | index-build-1m-admin | `write_ms` | ms | 655.073 | 618.638 | 722.284 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `base_ms` | ms | 1.129 | 1.115 | 1.226 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `catchup_ms` | ms | 0.633 | 0.526 | 1.634 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `caught_up` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-live | `delta_records` | records | 20 | 18 | 21 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `entries` | files | 200 | 200 | 200 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `find_median_ms` | ms | 0.072 | 0.026 | 0.106 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `find_ms` | ms | 0.133 | 0.071 | 0.382 | 5 | 0..1000 ms | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | index-live | `live_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-live | `reload_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-live | `usn_dirs` | folders | 2 | 2 | 2 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `usn_dirs_refreshed` | folders | 2 | 2 | 2 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `usn_records` | records | 11 | 10 | 11 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-live | `usn_unresolved` | folders | 1 | 0 | 1 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-autocomplete | `ac_ms` | ms | 33.42 | 32.56 | 34.53 | 5 | 0..50 ms | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | index-autocomplete | `ac_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-autocomplete | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-autocomplete | `entries` | entries | 5000000 | 5000000 | 5000000 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-autocomplete | `query_ms` | ms | 0.7 | 0.67 | 1.45 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-autocomplete | `suggestions` | suggestions | 8 | 8 | 8 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-startup | `caught_up` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-startup | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-startup | `entries` | files | 201 | 201 | 201 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-startup | `found_ms` | ms | 147.7 | 146.41 | 149.239 | 5 | 0..1000 ms | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | index-startup | `ping_ms` | ms | 4.624 | 4.538 | 4.905 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-startup | `polls` | polls | 1 | 1 | 1 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-startup | `startup_ms` | ms | 8.38 | 8.17 | 8.51 | 5 | 0..1000 ms | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | index-startup | `startup_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-health | `bad_reported` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-health | `disk_mb` | MB | 18.102 | 18.102 | 18.102 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-health | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-health | `health_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-health | `pings` | pings | 171 | 147 | 185 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-health | `rebuild_ms` | ms | 117.5 | 100.49 | 126.96 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-health | `rebuilt_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-health | `startup_ms` | ms | 8.18 | 5.97 | 9.27 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-health | `ui_ping_ms` | ms | 1.004 | 0.977 | 1.047 | 5 | 0..200 ms | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | index-health | `version` | version | 1 | 1 | 1 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `base_ms` | ms | 1.025 | 0.984 | 1.194 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `catchup_ms` | ms | 0.734 | 0.529 | 1.391 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `caught_up` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-live | `delta_records` | records | 19 | 18 | 20 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `entries` | files | 200 | 200 | 200 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `find_median_ms` | ms | 0.063 | 0.04 | 0.084 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `find_ms` | ms | 0.176 | 0.107 | 0.193 | 5 | 0..1000 ms | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | index-live | `live_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-live | `reload_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-live | `usn_dirs` | folders | 2 | 2 | 2 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `usn_dirs_refreshed` | folders | 2 | 2 | 2 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `usn_records` | records | 10 | 10 | 11 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-live | `usn_unresolved` | folders | 0 | 0 | 1 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-autocomplete | `ac_ms` | ms | 46.85 | 35.83 | 49.38 | 5 | 0..50 ms | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | index-autocomplete | `ac_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-autocomplete | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-autocomplete | `entries` | entries | 5000000 | 5000000 | 5000000 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-autocomplete | `query_ms` | ms | 0.72 | 0.68 | 0.98 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-autocomplete | `suggestions` | suggestions | 8 | 8 | 8 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-startup | `caught_up` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-startup | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-startup | `entries` | files | 201 | 201 | 201 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-startup | `found_ms` | ms | 155.276 | 146.586 | 193.602 | 5 | 0..1000 ms | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | index-startup | `ping_ms` | ms | 4.986 | 4.478 | 5.272 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-startup | `polls` | polls | 1 | 1 | 1 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-startup | `startup_ms` | ms | 7.38 | 6.99 | 8.62 | 5 | 0..1000 ms | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | index-startup | `startup_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-health | `bad_reported` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-health | `disk_mb` | MB | 18.102 | 18.102 | 18.102 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-health | `elevated` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-health | `health_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-health | `pings` | pings | 117 | 111 | 152 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-health | `rebuild_ms` | ms | 89.8 | 85.27 | 117.33 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-health | `rebuilt_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-health | `startup_ms` | ms | 7.31 | 6.57 | 7.59 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-health | `ui_ping_ms` | ms | 1.162 | 1.099 | 1.353 | 5 | 0..200 ms | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | index-health | `version` | version | 1 | 1 | 1 | 5 |  |  | — | — |
 
 Comparison columns: File Explorer and rustyfiles medians from saved baseline CSVs in `bench-results`: phase0-baseline.csv, phase1e-baseline-explorer.csv, phase1e-baseline-rustyfiles.csv, phase2d-baseline-explorer.csv. `—` = not a time or memory metric.
 
@@ -100,16 +100,16 @@ Comparison columns: File Explorer and rustyfiles medians from saved baseline CSV
 
 | Scenario | Metric | CoreDir (median, runs) | File Explorer | rustyfiles | CoreDir vs File Explorer | CoreDir vs rustyfiles |
 |---|---|---:|---:|---:|---:|---:|
-| index-autocomplete | `ac_ms` | 33.4 ms (n=5) | not measured | not measured | — | — |
-| index-build-1m | `build_ms` | 1033.7 ms (n=5) | not measured | not measured | — | — |
+| index-autocomplete | `ac_ms` | 46.9 ms (n=5) | not measured | not measured | — | — |
+| index-build-1m | `build_ms` | 1013.1 ms (n=5) | not measured | not measured | — | — |
 | index-build-1m-admin | `build_ms` | 2487.9 ms (n=5) | not measured | not measured | — | — |
-| index-health | `ui_ping_ms` | 1 ms (n=5) | not measured | not measured | — | — |
-| index-live | `find_ms` | 0.1 ms (n=5) | not measured | not measured | — | — |
+| index-health | `ui_ping_ms` | 1.2 ms (n=5) | not measured | not measured | — | — |
+| index-live | `find_ms` | 0.2 ms (n=5) | not measured | not measured | — | — |
 | index-query-5m | `index_ram_mb` | 3.92 MB (n=5) | not measured | not measured | — | — |
 | index-query-5m | `query_ms` | 0.1 ms (n=5) | not measured | not measured | — | — |
 | index-query-5m | `type_ms` | 30 ms (n=5) | not measured | not measured | — | — |
-| index-startup | `found_ms` | 147.7 ms (n=5) | not measured | not measured | — | — |
-| index-startup | `startup_ms` | 8.4 ms (n=5) | not measured | not measured | — | — |
+| index-startup | `found_ms` | 155.3 ms (n=5) | not measured | not measured | — | — |
+| index-startup | `startup_ms` | 7.4 ms (n=5) | not measured | not measured | — | — |
 
 Smaller is better for every metric in this table. `not measured` = no saved baseline row.
 Partial baselines (some runs missing or failed): phase1e-baseline-explorer.csv (see the `note` column of the CSV).
@@ -185,7 +185,7 @@ Partial baselines (some runs missing or failed): phase1e-baseline-explorer.csv (
 - **index-startup / `ping_ms` (coredir):** worst STATUS round trip while the worker started (UI thread responsive; number of STATUS polls in `polls`)
 - **index-startup / `polls` (coredir):** STATUS polls sent while waiting for the startup index report
 - **index-startup / `startup_ms` (coredir):** worker startup pass at app launch: open the snapshot, USN journal catch-up, start the ReadDirectoryChangesW watch (off the UI thread)
-- **index-startup / `startup_ok` (coredir):** 1 = startup report ready, catch-up clean, watch running and a file saved after launch found, volume ok/version 1, 3 new files found, deleted file hidden, 201 entries (startup catch-up found the 3 files saved while the app was closed, hid the deleted file, started the watch (a file saved after launch was found in 4.0 ms); 201 snapshot entries)
+- **index-startup / `startup_ok` (coredir):** 1 = startup report ready, catch-up clean, watch running and a file saved after launch found, volume ok/version 1, 3 new files found, deleted file hidden, 201 entries (startup catch-up found the 3 files saved while the app was closed, hid the deleted file, started the watch (a file saved after launch was found in 3.4 ms); 201 snapshot entries)
 - **index-health / `bad_reported` (coredir):** 1 = the snapshot with a wrong version byte is reported with ok false, version 9 and an error that names the version
 - **index-health / `disk_mb` (coredir):** index disk use reported by INDEXSTATUS (snapshots + delta files)
 - **index-health / `elevated` (coredir):** 0 = normal shell

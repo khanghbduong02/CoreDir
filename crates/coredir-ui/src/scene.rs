@@ -12,7 +12,7 @@ use crate::columns::ColumnLayout;
 use crate::format::{fmt_filetime, fmt_size, fmt_type};
 use crate::icons::IconImage;
 use crate::layout::*;
-use crate::views::{grid_cell_rect, grid_layout, miller_cols, ViewMode, GRID_ICON_SIZE};
+use crate::views::{cell_layout, cell_rect, miller_cols, ViewMode, GRID_ICON_SIZE, TILE_ICON_SIZE};
 use coredir_core::{push_utf8_as_utf16, RowArena, SortKey, SortSpec};
 use std::sync::Arc;
 
@@ -717,7 +717,11 @@ fn build_pane(
     push_fill(items, Rect::new(l.x0, l.header_top, l.x1, l.header_bottom), Role::HeaderBg);
     push_fill(items, Rect::new(l.x0, l.header_bottom - 1.0, l.x1, l.header_bottom), Role::Line);
     let mut label = String::with_capacity(16);
-    if pane.view == ViewMode::Details {
+    if pane.view == ViewMode::List {
+        // List view: one Name column and a right-aligned Size column.
+        push_text(items, text, Rect::new(c.name_l, l.header_top, c.name_r, l.header_bottom - 1.0), Role::Muted, Align::Left, "Name");
+        push_text(items, text, Rect::new(c.size_l, l.header_top, c.size_r, l.header_bottom - 1.0), Role::Muted, Align::Right, "Size");
+    } else if pane.view == ViewMode::Details {
         for id in pane.columns.order {
             let (key, name, rect, align) = match id {
                 crate::columns::ColId::Name => (SortKey::Name, "Name", Rect::new(c.name_l, l.header_top, c.name_r, l.header_bottom - 1.0), Align::Left),
@@ -770,9 +774,9 @@ fn build_pane(
             if total == 0 {
                 let l1 = btop + PAD;
                 push_text(items, text, Rect::new(l.x0 + PAD, l1, l.x1 - PAD, l1 + ROW_H), Role::Muted, Align::Left, "This folder is empty");
-            } else if pane.view == ViewMode::Grid {
+            } else if pane.view.is_icons() {
                 let body = Rect::new(l.x0, btop, l.x1, bend);
-                let gl = grid_layout(body);
+                let gl = cell_layout(pane.view, body);
                 let page_start = v.top;
                 for slot in 0..gl.visible_cells {
                     let pos = page_start + slot;
@@ -780,25 +784,47 @@ fn build_pane(
                         break;
                     }
                     let row = v.arena.row_at(pos) as usize;
-                    let cell = grid_cell_rect(body, gl.cols, slot);
+                    let cell = cell_rect(pane.view, body, gl.cols, slot);
                     let card = Rect::new(cell.l + 3.0, cell.t + 2.0, cell.r - 3.0, cell.b - 2.0);
                     if v.selected.binary_search(&(row as u32)).is_ok() {
                         push_fill_rounded(items, card, Role::Selected, 6.0);
                     } else if over(cell) {
                         push_fill_rounded(items, card, Role::Hover, 6.0);
                     }
-                    if let Some(Some(img)) = pane.row_icons.get(slot) {
-                        let ix = cell.l + ((cell.r - cell.l - GRID_ICON_SIZE) * 0.5).max(0.0);
-                        push_icon(items, icons, Rect::new(ix, cell.t + 10.0, ix + GRID_ICON_SIZE, cell.t + 10.0 + GRID_ICON_SIZE), img);
+                    let meta = *v.arena.meta(row);
+                    if pane.view == ViewMode::Tiles {
+                        // Tile: icon on the left, name and type/size beside it.
+                        if let Some(Some(img)) = pane.row_icons.get(slot) {
+                            let iy = cell.t + ((cell.b - cell.t - TILE_ICON_SIZE) * 0.5).max(4.0);
+                            let ix = cell.l + 10.0;
+                            push_icon(items, icons, Rect::new(ix, iy, ix + TILE_ICON_SIZE, iy + TILE_ICON_SIZE), img);
+                        }
+                        let tl = cell.l + 10.0 + TILE_ICON_SIZE + 8.0;
+                        let tr = (cell.r - 6.0).max(tl + 10.0);
+                        push_text(items, text, Rect::new(tl, cell.t + 10.0, tr, cell.t + 32.0), Role::Text, Align::Left, v.arena.name(row));
+                        scratch.clear();
+                        fmt_type(meta.is_dir(), v.arena.ext(row), scratch);
+                        if !meta.is_dir() {
+                            let mut sz = String::new();
+                            fmt_size(meta.size, &mut sz);
+                            scratch.push_str(" · ");
+                            scratch.push_str(&sz);
+                        }
+                        push_text(items, text, Rect::new(tl, cell.t + 34.0, tr, cell.t + 56.0), Role::Muted, Align::Left, scratch);
+                    } else {
+                        if let Some(Some(img)) = pane.row_icons.get(slot) {
+                            let ix = cell.l + ((cell.r - cell.l - GRID_ICON_SIZE) * 0.5).max(0.0);
+                            push_icon(items, icons, Rect::new(ix, cell.t + 10.0, ix + GRID_ICON_SIZE, cell.t + 10.0 + GRID_ICON_SIZE), img);
+                        }
+                        push_text(
+                            items,
+                            text,
+                            Rect::new(cell.l + 4.0, cell.t + 66.0, cell.r - 4.0, cell.b - 4.0),
+                            Role::Text,
+                            Align::Center,
+                            v.arena.name(row),
+                        );
                     }
-                    push_text(
-                        items,
-                        text,
-                        Rect::new(cell.l + 4.0, cell.t + 66.0, cell.r - 4.0, cell.b - 4.0),
-                        Role::Text,
-                        Align::Center,
-                        v.arena.name(row),
-                    );
                     painted += 1;
                 }
             } else {
@@ -832,18 +858,29 @@ fn build_pane(
                         push_icon(items, icons, Rect::new(c.name_l, y0 + (ROW_H - 16.0) * 0.5, c.name_l + 16.0, y0 + (ROW_H + 16.0) * 0.5), img);
                         name_l = c.name_l + 22.0;
                     }
-                    push_text(items, text, Rect::new(name_l, y0, c.name_r.max(name_l + 8.0), y1), Role::Text, Align::Left, v.arena.name(row));
-                    scratch.clear();
-                    fmt_type(meta.is_dir(), v.arena.ext(row), scratch);
-                    push_text(items, text, Rect::new(c.type_l, y0, c.type_r, y1), Role::Muted, Align::Left, scratch);
-                    if !meta.is_dir() {
+                    if pane.view == ViewMode::List {
+                        // List view: small icons, one compact column, name and size.
+                        let size_l = (l.x1 - 96.0).max(name_l + 60.0);
+                        push_text(items, text, Rect::new(name_l, y0, size_l - 8.0, y1), Role::Text, Align::Left, v.arena.name(row));
+                        if !meta.is_dir() {
+                            scratch.clear();
+                            fmt_size(meta.size, scratch);
+                            push_text(items, text, Rect::new(size_l, y0, l.x1 - PAD, y1), Role::Muted, Align::Right, scratch);
+                        }
+                    } else {
+                        push_text(items, text, Rect::new(name_l, y0, c.name_r.max(name_l + 8.0), y1), Role::Text, Align::Left, v.arena.name(row));
                         scratch.clear();
-                        fmt_size(meta.size, scratch);
-                        push_text(items, text, Rect::new(c.size_l, y0, c.size_r, y1), Role::Muted, Align::Right, scratch);
+                        fmt_type(meta.is_dir(), v.arena.ext(row), scratch);
+                        push_text(items, text, Rect::new(c.type_l, y0, c.type_r, y1), Role::Muted, Align::Left, scratch);
+                        if !meta.is_dir() {
+                            scratch.clear();
+                            fmt_size(meta.size, scratch);
+                            push_text(items, text, Rect::new(c.size_l, y0, c.size_r, y1), Role::Muted, Align::Right, scratch);
+                        }
+                        scratch.clear();
+                        fmt_filetime(meta.mtime, scratch);
+                        push_text(items, text, Rect::new(c.date_l, y0, c.date_r, y1), Role::Muted, Align::Left, scratch);
                     }
-                    scratch.clear();
-                    fmt_filetime(meta.mtime, scratch);
-                    push_text(items, text, Rect::new(c.date_l, y0, c.date_r, y1), Role::Muted, Align::Left, scratch);
                     painted += 1;
                 }
             }

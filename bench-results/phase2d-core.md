@@ -1,28 +1,28 @@
 # CoreDir Phase 2D benchmark results
 
-Generated 2026-12-31T09:58:52Z from `bench-results/phase2d-runs.csv`.
+Generated 2026-12-31T23:21:22Z from `bench-results/phase2d-runs.csv`.
 
 Test PC: Intel(R) Core(TM) i9-14900KF (24/32 threads), 32 GB RAM, Patriot P400L 2000GB + Micron_5400_MTFDDAV480TGA, Microsoft Windows 11 Home, 26300.10251 26H2, en-US
 
-First run: 2026-12-31T09:58:45Z. Rows in CSV: 65.
+First run: 2026-12-31T23:21:14Z. Rows in CSV: 65.
 
 Memory values follow the notes per metric: `private_ws_mb` is the private working set (Task Manager "Memory" column), sampled from outside the process. Median, min and max are over the runs of this CSV.
 
 | Target | Version | Scenario | Metric | Unit | Median | Min | Max | Runs | Target limit | Status | File Explorer | rustyfiles |
 |---|---|---|---|---|---:|---:|---:|---:|---|---|---|---|
-| coredir | coredir 0.1.0 | archive-open | `open_ms` | ms | 7.57 | 7.16 | 14.51 | 5 | 0..300 ms | PASS | 2.8 ms (n=5) | not measured |
-| coredir | coredir 0.1.0 | archive-open | `open_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | archive-open | `open_warm_ms` | ms | 8.24 | 8 | 8.66 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | archive-open | `private_ws_mb` | MB | 14.672 | 14.664 | 14.723 | 5 | 0..35 MB | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | archive-open | `rows` | rows | 101 | 101 | 101 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | archive-extract | `extract_bytes` | bytes | 1073741824 | 1073741824 | 1073741824 | 5 | 1073741824..1073741824 bytes | PASS | — | — |
-| coredir | coredir 0.1.0 | archive-extract | `extract_files` | files | 4 | 4 | 4 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | archive-extract | `extract_mb_s` | MB/s | 2872.209 | 2680.558 | 2915.718 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | archive-extract | `extract_ms` | ms | 356.52 | 351.2 | 382.01 | 5 | 0..5000 ms | PASS | 5586.8 ms (n=5) | not measured |
-| coredir | coredir 0.1.0 | archive-extract | `extract_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | archive-corrupt | `corrupt_ms` | ms | 3.47 | 3.4 | 4.16 | 5 | 0..100 ms | PASS | not measured | not measured |
-| coredir | coredir 0.1.0 | archive-corrupt | `corrupt_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | archive-checks | `checks_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | archive-open | `open_ms` | ms | 7.38 | 7.08 | 7.79 | 5 | 0..300 ms | PASS | 2.8 ms (n=5) | not measured |
+| coredir | coredir 0.2.0 | archive-open | `open_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | archive-open | `open_warm_ms` | ms | 8.49 | 8.26 | 8.82 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | archive-open | `private_ws_mb` | MB | 14.84 | 14.766 | 14.918 | 5 | 0..35 MB | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | archive-open | `rows` | rows | 101 | 101 | 101 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | archive-extract | `extract_bytes` | bytes | 1073741824 | 1073741824 | 1073741824 | 5 | 1073741824..1073741824 bytes | PASS | — | — |
+| coredir | coredir 0.2.0 | archive-extract | `extract_files` | files | 4 | 4 | 4 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | archive-extract | `extract_mb_s` | MB/s | 2704.773 | 2680.067 | 2756.838 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | archive-extract | `extract_ms` | ms | 378.59 | 371.44 | 382.08 | 5 | 0..5000 ms | PASS | 5586.8 ms (n=5) | not measured |
+| coredir | coredir 0.2.0 | archive-extract | `extract_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | archive-corrupt | `corrupt_ms` | ms | 3.85 | 3.67 | 4.28 | 5 | 0..100 ms | PASS | not measured | not measured |
+| coredir | coredir 0.2.0 | archive-corrupt | `corrupt_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | archive-checks | `checks_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
 
 Comparison columns: File Explorer and rustyfiles medians from saved baseline CSVs in `bench-results`: phase0-baseline.csv, phase1e-baseline-explorer.csv, phase1e-baseline-rustyfiles.csv, phase2d-baseline-explorer.csv. `—` = not a time or memory metric.
 
@@ -33,10 +33,10 @@ Comparison columns: File Explorer and rustyfiles medians from saved baseline CSV
 
 | Scenario | Metric | CoreDir (median, runs) | File Explorer | rustyfiles | CoreDir vs File Explorer | CoreDir vs rustyfiles |
 |---|---|---:|---:|---:|---:|---:|
-| archive-corrupt | `corrupt_ms` | 3.5 ms (n=5) | not measured | not measured | — | — |
-| archive-extract | `extract_ms` | 356.5 ms (n=5) | 5586.8 ms (n=5) | not measured | 15.67x faster | — |
-| archive-open | `open_ms` | 7.6 ms (n=5) | 2.8 ms (n=5) | not measured | 2.75x slower | — |
-| archive-open | `private_ws_mb` | 14.67 MB (n=5) | not measured | not measured | — | — |
+| archive-corrupt | `corrupt_ms` | 3.9 ms (n=5) | not measured | not measured | — | — |
+| archive-extract | `extract_ms` | 378.6 ms (n=5) | 5586.8 ms (n=5) | not measured | 14.76x faster | — |
+| archive-open | `open_ms` | 7.4 ms (n=5) | 2.8 ms (n=5) | not measured | 2.68x slower | — |
+| archive-open | `private_ws_mb` | 14.84 MB (n=5) | not measured | not measured | — | — |
 
 Smaller is better for every metric in this table. `not measured` = no saved baseline row.
 Partial baselines (some runs missing or failed): phase1e-baseline-explorer.csv (see the `note` column of the CSV).

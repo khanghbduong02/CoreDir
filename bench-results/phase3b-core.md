@@ -1,26 +1,26 @@
 # CoreDir Phase 3B benchmark results
 
-Generated 2026-12-31T10:05:54Z from `bench-results/phase3b-runs.csv`.
+Generated 2026-12-31T23:23:27Z from `bench-results/phase3b-runs.csv`.
 
 Test PC: Intel(R) Core(TM) i9-14900KF (24/32 threads), 32 GB RAM, Patriot P400L 2000GB + Micron_5400_MTFDDAV480TGA, Microsoft Windows 11 Home, 26300.10251 26H2, en-US
 
-First run: 2026-12-31T10:05:51Z. Rows in CSV: 55.
+First run: 2026-12-31T23:23:24Z. Rows in CSV: 55.
 
 Memory values follow the notes per metric: `private_ws_mb` is the private working set (Task Manager "Memory" column), sampled from outside the process. Median, min and max are over the runs of this CSV.
 
 | Target | Version | Scenario | Metric | Unit | Median | Min | Max | Runs | Target limit | Status | File Explorer | rustyfiles |
 |---|---|---|---|---|---:|---:|---:|---:|---|---|---|---|
-| coredir | coredir 0.1.0 | version-history | `catchup_ms` | ms | 9.951 | 9.387 | 10.234 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `catchup_ok` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `disk_bytes` | bytes | 103 | 103 | 103 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `disk_ok` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `refs_measured` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `restore_ms` | ms | 8.864 | 8.327 | 15.204 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `restore_ok` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `save_ms` | ms | 2.673 | 2.371 | 5.272 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `versions_before` | versions | 3 | 3 | 3 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `versions_ok` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | version-history | `watch_ms` | ms | 5.714 | 4.981 | 7.433 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `catchup_ms` | ms | 9.007 | 8.475 | 9.874 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `catchup_ok` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `disk_bytes` | bytes | 103 | 103 | 103 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `disk_ok` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `refs_measured` | bool | 0 | 0 | 0 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `restore_ms` | ms | 7.162 | 6.6 | 11.217 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `restore_ok` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `save_ms` | ms | 2.485 | 2.415 | 4.897 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `versions_before` | versions | 3 | 3 | 3 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `versions_ok` | bool | 1 | 1 | 1 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | version-history | `watch_ms` | ms | 4.751 | 4.581 | 5.475 | 5 |  |  | — | — |
 
 Comparison columns: File Explorer and rustyfiles medians from saved baseline CSVs in `bench-results`: phase0-baseline.csv, phase1e-baseline-explorer.csv, phase1e-baseline-rustyfiles.csv, phase2d-baseline-explorer.csv. `—` = not a time or memory metric.
 

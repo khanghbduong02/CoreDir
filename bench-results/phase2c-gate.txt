@@ -1,10 +1,10 @@
 Phase 2C gate (from bench-results/phase2c-runs.csv)
-  preview picture (1920x1200 JPEG) <= 100 ms: median 24.15 ms (cold; 6.4 ms warm, helper 4.4023 MB, image ok 1, 5 runs) -> PASS
-  preview formats PNG/JPEG/WebP/GIF/BMP/AVIF: 6 formats ok (slowest 43.6 ms, format ok 1, 5 runs) -> PASS
-  preview text <= 50 ms (helper already running): median 8.68 ms (6.1 ms in helper, text ok 1, 5 runs) -> PASS
-  preview video first frame + 3 s seek <= 200 ms: median 74.28 ms (25.4 ms seek, video ok 1, 5 runs) -> PASS
-  preview PDF first page <= 300 ms: median 208.17 ms (12.2 ms worst page step, pdf ok 1, 5 runs) -> PASS
-  manager RAM over 50 preview open/close cycles <= 35 MB: median 19.96 MB private working set (cycles ok 1, 5 runs) -> PASS
-  preview helper idle: 60000 ms default (1212.5 ms plain close, idle closed 1, timer reset 1, 5 runs) -> PASS
+  preview picture (1920x1200 JPEG) <= 100 ms: median 23.11 ms (cold; 6.1 ms warm, helper 4.4102 MB, image ok 1, 5 runs) -> PASS
+  preview formats PNG/JPEG/WebP/GIF/BMP/AVIF: 6 formats ok (slowest 42.0 ms, format ok 1, 5 runs) -> PASS
+  preview text <= 50 ms (helper already running): median 8.53 ms (6.0 ms in helper, text ok 1, 5 runs) -> PASS
+  preview video first frame + 3 s seek <= 200 ms: median 70.91 ms (25.4 ms seek, video ok 1, 5 runs) -> PASS
+  preview PDF first page <= 300 ms: median 209.43 ms (12.0 ms worst page step, pdf ok 1, 5 runs) -> PASS
+  manager RAM over 50 preview open/close cycles <= 35 MB: median 19.97 MB private working set (cycles ok 1, 5 runs) -> PASS
+  preview helper idle: 60000 ms default (1217.2 ms plain close, idle closed 1, timer reset 1, 5 runs) -> PASS
 PHASE 2C GATE: PASS
   Comparison with saved baselines: File Explorer and rustyfiles not measured for these scenarios

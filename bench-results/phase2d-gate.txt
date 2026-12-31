@@ -1,10 +1,10 @@
 Phase 2D gate (from bench-results/phase2d-runs.csv)
-  archive open (ZIP, 10,000 entries) <= 300 ms: median 7.57 ms (8.2 ms warm, 101 rows, 5 runs) -> PASS
-  manager RAM with an archive open <= 35 MB: median 14.67 MB private working set -> PASS
-  extract 1 GiB from ZIP <= 5000 ms: median 356.52 ms (2872.2 MB/s, extract ok 1, 5 runs) -> PASS
-  corrupt archive error <= 100 ms: median 3.47 ms (corrupt ok 1, 5 runs) -> PASS
+  archive open (ZIP, 10,000 entries) <= 300 ms: median 7.38 ms (8.5 ms warm, 101 rows, 5 runs) -> PASS
+  manager RAM with an archive open <= 35 MB: median 14.84 MB private working set -> PASS
+  extract 1 GiB from ZIP <= 5000 ms: median 378.59 ms (2704.8 MB/s, extract ok 1, 5 runs) -> PASS
+  corrupt archive error <= 100 ms: median 3.85 ms (corrupt ok 1, 5 runs) -> PASS
   archive safety checks (zip-slip, cancel, temp cleanup, selection, password): ok 1, 5 runs -> PASS
 PHASE 2D GATE: PASS
   Comparison with saved baselines (medians from CSV files, not re-run):
-    archive-extract / extract_ms: CoreDir 356.5 ms (n=5) | File Explorer 5586.8 ms (n=5, CoreDir 15.67x faster) | rustyfiles not measured
-    archive-open / open_ms: CoreDir 7.6 ms (n=5) | File Explorer 2.8 ms (n=5, CoreDir 2.75x slower) | rustyfiles not measured
+    archive-extract / extract_ms: CoreDir 378.6 ms (n=5) | File Explorer 5586.8 ms (n=5, CoreDir 14.76x faster) | rustyfiles not measured
+    archive-open / open_ms: CoreDir 7.4 ms (n=5) | File Explorer 2.8 ms (n=5, CoreDir 2.68x slower) | rustyfiles not measured

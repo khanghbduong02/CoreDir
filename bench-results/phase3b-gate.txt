@@ -1,6 +1,6 @@
 Phase 3B gate (from bench-results/phase3b-runs.csv)
-  version-history / save_ms: median 2.673 (5 runs) limit 0..50 ms -> PASS
-  version-history / catchup_ms: median 9.951 (5 runs) limit 0..2000 ms -> PASS
+  version-history / save_ms: median 2.485 (5 runs) limit 0..50 ms -> PASS
+  version-history / catchup_ms: median 9.007 (5 runs) limit 0..2000 ms -> PASS
   version-history / versions_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
   version-history / restore_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
   version-history / catchup_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS

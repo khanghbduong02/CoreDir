@@ -394,7 +394,7 @@ mod tests {
     fn daily_check_skip_and_forced_check_state() {
         let dir = temp_dir("check");
         let src = dir.join("latest.json");
-        let manifest = r#"{"version":"0.2.0","url":"x.exe","sha256":"","notes":"n","published":"2026-12-31"}"#;
+        let manifest = r#"{"version":"9.8.7","url":"x.exe","sha256":"","notes":"n","published":"2026-12-31"}"#;
         std::fs::write(&src, manifest).unwrap();
         let source = src.to_str().unwrap();
         // The first automatic check runs; a second one on the same day is not due.
@@ -407,7 +407,7 @@ mod tests {
         let js = run_check(source, &dir, false);
         assert!(js.contains("\"status\":\"not-due\""), "{js}");
         // Skip hides the version from automatic checks but not from Check now.
-        let js = run_skip(&dir, "0.2.0");
+        let js = run_skip(&dir, "9.8.7");
         assert!(js.contains("\"status\":\"skipped\""), "{js}");
         std::fs::write(&src, manifest).unwrap();
         let mut st = load_state(&state_path(&dir));

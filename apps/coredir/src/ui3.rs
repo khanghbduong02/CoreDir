@@ -18,6 +18,8 @@ pub enum PanelKind {
     Vault,
     Content,
     Updates,
+    /// Batch rename panel (D-109).
+    Rename,
 }
 
 impl PanelKind {
@@ -28,6 +30,7 @@ impl PanelKind {
             "vault" => Some(PanelKind::Vault),
             "content" | "content-search" => Some(PanelKind::Content),
             "updates" | "update" => Some(PanelKind::Updates),
+            "rename" | "batchrename" => Some(PanelKind::Rename),
             _ => None,
         }
     }
@@ -39,6 +42,7 @@ impl PanelKind {
             PanelKind::Vault => "vault",
             PanelKind::Content => "content",
             PanelKind::Updates => "updates",
+            PanelKind::Rename => "rename",
         }
     }
 }
@@ -166,6 +170,9 @@ pub struct Panel {
     /// Armed two-click destructive action: `delete:<vault-id>` or `clear`.
     pub confirm: Option<String>,
     pub versions_path: String,
+    /// Batch rename: folder and selected (name, is directory) pairs.
+    pub rename_folder: String,
+    pub rename_items: Vec<(String, bool)>,
 }
 
 impl Panel {
@@ -179,6 +186,24 @@ impl Panel {
             message: String::new(),
             confirm: None,
             versions_path: String::new(),
+            rename_folder: String::new(),
+            rename_items: Vec::new(),
+        }
+    }
+
+    /// Batch rename panel: default pattern "{name}-{n}".
+    pub fn rename(folder: &str, items: &[(String, bool)]) -> Self {
+        Self {
+            kind: PanelKind::Rename,
+            sel: 0,
+            focus_row: Some(0),
+            inputs: vec![TextEdit::new("{name}-{n}")],
+            kind_sel: 0,
+            message: String::new(),
+            confirm: None,
+            versions_path: String::new(),
+            rename_folder: folder.to_string(),
+            rename_items: items.to_vec(),
         }
     }
 
@@ -192,6 +217,8 @@ impl Panel {
             message: String::new(),
             confirm: None,
             versions_path: String::new(),
+            rename_folder: String::new(),
+            rename_items: Vec::new(),
         }
     }
 }
@@ -1070,6 +1097,40 @@ impl Ui3 {
                     inputs: Vec::new(),
                     message: if p.message.is_empty() { None } else { Some(p.message.clone()) },
                     footer: "F11 Content settings · clear removes the content index and folder list · Esc: close".into(),
+                })
+            }
+            PanelKind::Rename => {
+                let pattern = p.inputs.first().map(|e| e.text().to_string()).unwrap_or_default();
+                let mut rows: Vec<PanelRow> = Vec::new();
+                if p.rename_items.is_empty() {
+                    rows.push(PanelRow { label: "Select one or more items, then open Batch rename.".into(), detail: String::new(), selected: false, header: true });
+                } else {
+                    match crate::tools::rename_plan(&p.rename_items, &pattern) {
+                        Ok(plan) => {
+                            for it in &plan {
+                                rows.push(PanelRow {
+                                    label: format!("{} \u{2192} {}", it.from, it.to),
+                                    detail: if it.from == it.to { "unchanged".into() } else { String::new() },
+                                    selected: false,
+                                    header: false,
+                                });
+                            }
+                        }
+                        Err(e) => rows.push(PanelRow { label: format!("Pattern: {e}"), detail: String::new(), selected: false, header: true }),
+                    }
+                }
+                Some(PanelView {
+                    kind: PanelKind::Rename,
+                    title: "Batch rename".into(),
+                    subtitle: format!("{} item(s) in {}", p.rename_items.len(), base_name(&p.rename_folder)),
+                    rows,
+                    buttons: vec![
+                        PanelButton { label: "Rename".into(), primary: true },
+                        PanelButton { label: "Close".into(), primary: false },
+                    ],
+                    inputs: vec![PanelInput { label: "Pattern".into(), text: pattern, focused: true }],
+                    message: if p.message.is_empty() { None } else { Some(p.message.clone()) },
+                    footer: "Tokens: {name} {ext} {n} {n:03} {date} · Enter: rename · Esc: close".into(),
                 })
             }
             PanelKind::Updates => {

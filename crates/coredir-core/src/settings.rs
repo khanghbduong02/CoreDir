@@ -40,6 +40,8 @@ impl ThemeSetting {
 pub enum ViewSetting {
     #[default]
     Details,
+    List,
+    Tiles,
     Grid,
     Columns,
 }
@@ -48,6 +50,8 @@ impl ViewSetting {
     pub fn as_str(self) -> &'static str {
         match self {
             ViewSetting::Details => "details",
+            ViewSetting::List => "list",
+            ViewSetting::Tiles => "tiles",
             ViewSetting::Grid => "grid",
             ViewSetting::Columns => "columns",
         }
@@ -84,6 +88,8 @@ pub struct Settings {
     pub update_manifest: String,
     /// Check for updates in the background once a day when the window opens.
     pub update_auto: bool,
+    /// Show hidden and system items (Ctrl+H toggles it; hidden by default).
+    pub show_hidden: bool,
 }
 
 impl Default for Settings {
@@ -104,6 +110,7 @@ impl Default for Settings {
             content_search: true,
             update_manifest: DEFAULT_UPDATE_MANIFEST.to_string(),
             update_auto: true,
+            show_hidden: false,
         }
     }
 }
@@ -112,7 +119,7 @@ impl Settings {
     /// Serialize with the default layout (header comment + keys).
     pub fn to_toml(&self) -> String {
         format!(
-            "# CoreDir settings\nversion = {}\ntheme = \"{}\"\nfolders_first = {}\nverify_copy = {}\nhelper = {}\nhotkey = \"{}\"\nquick_find_hotkey = \"{}\"\nview = \"{}\"\ndetails_columns = \"{}\"\nindex_skip_defaults = {}\nindex_skips = \"{}\"\nindex_skip_off = \"{}\"\ncontent_search = {}\nupdate_manifest = \"{}\"\nupdate_auto = {}\n",
+            "# CoreDir settings\nversion = {}\ntheme = \"{}\"\nfolders_first = {}\nverify_copy = {}\nhelper = {}\nhotkey = \"{}\"\nquick_find_hotkey = \"{}\"\nview = \"{}\"\ndetails_columns = \"{}\"\nindex_skip_defaults = {}\nindex_skips = \"{}\"\nindex_skip_off = \"{}\"\ncontent_search = {}\nupdate_manifest = \"{}\"\nupdate_auto = {}\nshow_hidden = {}\n",
             self.version,
             self.theme.as_str(),
             self.folders_first,
@@ -127,7 +134,8 @@ impl Settings {
             self.index_skip_off,
             self.content_search,
             self.update_manifest,
-            self.update_auto
+            self.update_auto,
+            self.show_hidden
         )
     }
 }
@@ -214,6 +222,8 @@ pub fn parse(text: &str) -> Settings {
             }
             "view" => match parse_string(value).as_deref() {
                 Some("details") => s.view = ViewSetting::Details,
+                Some("list") => s.view = ViewSetting::List,
+                Some("tiles") => s.view = ViewSetting::Tiles,
                 Some("grid") => s.view = ViewSetting::Grid,
                 Some("columns") => s.view = ViewSetting::Columns,
                 _ => {}
@@ -259,6 +269,11 @@ pub fn parse(text: &str) -> Settings {
             "update_auto" => match word {
                 "true" => s.update_auto = true,
                 "false" => s.update_auto = false,
+                _ => {}
+            },
+            "show_hidden" => match word {
+                "true" => s.show_hidden = true,
+                "false" => s.show_hidden = false,
                 _ => {}
             },
             _ => {}
@@ -394,8 +409,15 @@ mod tests {
     #[test]
     fn bad_new_values_keep_defaults() {
         let d = Settings::default();
-        let s = parse("view = \"tiles\"\nverify_copy = yes\nhelper = 1\nhotkey = \"Ctrl+<E>\"\ndetails_columns = \"name;DROP\"\n");
+        let s = parse("view = \"bogus\"\nverify_copy = yes\nhelper = 1\nhotkey = \"Ctrl+<E>\"\ndetails_columns = \"name;DROP\"\nshow_hidden = maybe\n");
         assert_eq!(s, d);
+        let s = parse("view = \"tiles\"\nshow_hidden = true\n");
+        assert_eq!(s.view, ViewSetting::Tiles);
+        assert!(s.show_hidden);
+        assert_eq!(parse(&s.to_toml()), s);
+        let s = parse("view = \"list\"\n");
+        assert_eq!(s.view, ViewSetting::List);
+        assert_eq!(parse(&Settings { view: ViewSetting::List, ..Settings::default() }.to_toml()).view, ViewSetting::List);
         let long = "a".repeat(41);
         let s = parse(&format!("hotkey = \"{long}\"\n"));
         assert_eq!(s.hotkey, "");

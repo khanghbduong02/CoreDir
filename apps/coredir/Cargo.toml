@@ -23,8 +23,14 @@ serde_json.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "ApplicationModel_DataTransfer",
+    "Foundation",
+    "Foundation_Collections",
+    "Storage",
     "Win32_Security",
     "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_SystemServices",
     "Win32_System_Threading",
     "Win32_System_DataExchange",
     "Win32_System_Memory",
@@ -39,8 +45,10 @@ windows = { workspace = true, features = [
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
+    "implement",
 ] }
+windows-core = "0.58"
+zip = { version = "0.6", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
-zip = "0.6"
 

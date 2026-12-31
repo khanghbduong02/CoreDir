@@ -1,10 +1,10 @@
 Phase 3A gate (from bench-results/phase3a-runs.csv)
   content-search / docs: median 100000.000 (5 runs) limit 100000..100000 docs -> PASS
-  content-search / phrase_ms: median 13.529 (5 runs) limit 0..300 ms -> PASS
-  content-search / helper_ws_mb: median 0.824 (5 runs) limit 0..15 MB -> PASS
-  content-search / index_ms: median 18038.887 (5 runs) limit 0..600000 ms -> PASS
+  content-search / phrase_ms: median 16.094 (5 runs) limit 0..300 ms -> PASS
+  content-search / helper_ws_mb: median 0.781 (5 runs) limit 0..15 MB -> PASS
+  content-search / index_ms: median 21660.960 (5 runs) limit 0..600000 ms -> PASS
   content-search / index_ratio: median 0.072 (5 runs) limit 0..0.08 ratio -> PASS
-  content-search / update_ms: median 607.766 (5 runs) limit 0..10000 ms -> PASS
+  content-search / update_ms: median 610.400 (5 runs) limit 0..10000 ms -> PASS
   content-search / search_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
   content-search / idle_ok: median 1.000 (5 runs) limit = 1 in every run -> PASS
 PHASE 3A GATE: PASS

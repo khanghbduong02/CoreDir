@@ -945,9 +945,12 @@ fn main() {
     if let Err(e) = res {
         eprintln!("error: {e}");
         // An in-app update starts the setup without a console: show failures.
+        // Usage errors (a bad option value) stay on stderr and never open a
+        // modal box, so scripted callers and tests see the exit code at once.
         let update_mode = args.first().map(|s| s.as_str()) == Some("install")
             && args.iter().any(|a| a == "--wait-pid" || a == "--launch");
-        if update_mode {
+        let usage_error = e.starts_with("--wait-pid") || e.starts_with("unknown install option") || e.contains("needs a value");
+        if update_mode && !usage_error {
             show_info(
                 &format!("CoreDir could not be updated: {e}"),
                 "CoreDir update",

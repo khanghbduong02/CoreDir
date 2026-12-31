@@ -1,13 +1,13 @@
 Phase 2A gate (from bench-results/phase2a-runs.csv)
   search 5,000,000 names <= 20 ms: median 0.14 ms (entries 5000000, query ok 1, 5 runs) -> PASS
-  typed name shows results <= 50 ms after the key (30 ms delay + query): worst 30.03 ms -> PASS
+  typed name shows results <= 50 ms after the key (30 ms delay + query): worst 30.04 ms -> PASS
   index RAM pages <= 6 MB: median 3.92 MB (resident mapped pages + block directory) -> PASS
-  index build, 100,000 real files without admin (correctness: entries and build ok; no time target): median 95.4 ms (scan 36.0 + write 56.9, 100000 files, ok 1, 5 runs) -> PASS
-  index build of 1,000,000 files without admin <= 60 s: median 1033.7 ms (1000000 entries, ok 1, elevated 0, 5 runs) -> PASS
+  index build, 100,000 real files without admin (correctness: entries and build ok; no time target): median 83.0 ms (scan 24.2 + write 58.8, 100000 files, ok 1, 5 runs) -> PASS
+  index build of 1,000,000 files without admin <= 60 s: median 1013.1 ms (1000000 entries, ok 1, elevated 0, 5 runs) -> PASS
   index build of 1,000,000 files with admin (MFT fast build) <= 5 s: median 2487.9 ms (1000000 entries, ok 1, elevated 1, 5 runs) -> PASS
-  new file found <= 1 s after save (ReadDirectoryChangesW watch; USN journal catch-up): median 0.1 ms (live ok 1, caught up 1, reload ok 1, elevated 0, 5 runs) -> PASS
-  address-bar autocomplete <= 50 ms after a key (30 ms debounce + index completion + paint): worst 33.4 ms (ok 1, elevated 0, 5 runs) -> PASS
-  app start-up index catch-up <= 1000 ms and files found <= 1000 ms after launch: startup 8.4 ms, found 147.7 ms (ok 1, elevated 0, 5 runs) -> PASS
-  index health, bad-version report and rebuild with UI pings <= 200 ms: ping median 1.0 ms (health ok 1, rebuilt ok 1, bad reported 1, elevated 0, 5 runs) -> PASS
+  new file found <= 1 s after save (ReadDirectoryChangesW watch; USN journal catch-up): median 0.2 ms (live ok 1, caught up 1, reload ok 1, elevated 0, 5 runs) -> PASS
+  address-bar autocomplete <= 50 ms after a key (30 ms debounce + index completion + paint): worst 46.9 ms (ok 1, elevated 0, 5 runs) -> PASS
+  app start-up index catch-up <= 1000 ms and files found <= 1000 ms after launch: startup 7.4 ms, found 155.3 ms (ok 1, elevated 0, 5 runs) -> PASS
+  index health, bad-version report and rebuild with UI pings <= 200 ms: ping median 1.2 ms (health ok 1, rebuilt ok 1, bad reported 1, elevated 0, 5 runs) -> PASS
 PHASE 2A GATE: PASS
   Comparison with saved baselines: File Explorer and rustyfiles not measured for these scenarios

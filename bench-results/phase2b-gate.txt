@@ -1,6 +1,6 @@
 Phase 2B gate (from bench-results/phase2b-runs.csv)
-  filter query on 5,000,000 names <= 40 ms: median 0.02 ms (max 7.94 ms, entries 5000000, filter ok 1, 5 runs) -> PASS
-  typing shows results <= 100 ms after the last key (30 ms debounce + query + fill + paint): median 52.74 ms of per-run worst (max run 195.73 ms, index query median 14.26 ms, 5 runs) -> PASS
-  search list with 10,000 hits <= 35 MB RAM: median 16.39 MB private working set (rows 10000, search ok 1, 5 runs) -> PASS
+  filter query on 5,000,000 names <= 40 ms: median 0.02 ms (max 8.67 ms, entries 5000000, filter ok 1, 5 runs) -> PASS
+  typing shows results <= 100 ms after the last key (30 ms debounce + query + fill + paint): median 50.56 ms of per-run worst (max run 54.71 ms, index query median 14.25 ms, 5 runs) -> PASS
+  search list with 10,000 hits <= 35 MB RAM: median 16.29 MB private working set (rows 10000, search ok 1, 5 runs) -> PASS
 PHASE 2B GATE: PASS
   Comparison with saved baselines: File Explorer and rustyfiles not measured for these scenarios

@@ -1,0 +1,389 @@
+//! File Explorer gap features (D-109) through the real app helper
+//! (`coredir.exe --stdio`): hidden-items toggle, New submenu file types,
+//! batch rename (command and panel), Compress to ZIP, drag and drop (DROP in,
+//! DRAGDATA shell data object), pin/unpin Quick Access, Share notice,
+//! List/Tiles views and the cloud/network sidebar rows. Isolated temporary
+//! profile and folders; nothing touches the user's settings or files.
+
+use serde_json::Value;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+const EXE: &str = env!("CARGO_BIN_EXE_coredir");
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+struct TempDir {
+    dir: PathBuf,
+}
+
+impl TempDir {
+    fn new(tag: &str) -> Self {
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("coredir-tools-{tag}-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(dir.join("profile")).expect("create temp profile");
+        Self { dir }
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+struct Helper {
+    child: Child,
+    lines: Receiver<Value>,
+}
+
+impl Helper {
+    fn start(local: &Path) -> Self {
+        let mut child = Command::new(EXE)
+            .arg("--stdio")
+            .env("COREDIR_LOCAL_DIR", local)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|e| panic!("start {EXE} --stdio: {e}"));
+        let stdout = child.stdout.take().expect("helper stdout");
+        let (tx, rx) = mpsc::channel::<Value>();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+                if tx.send(v).is_err() {
+                    break;
+                }
+            }
+        });
+        Self { child, lines: rx }
+    }
+
+    fn recv(&self, what: &str) -> Value {
+        match self.lines.recv_timeout(TIMEOUT) {
+            Ok(v) => v,
+            Err(_) => panic!("no {what} line from the helper within {TIMEOUT:?}"),
+        }
+    }
+
+    fn send(&mut self, cmd: &str) {
+        let stdin = self.child.stdin.as_mut().expect("helper stdin");
+        writeln!(stdin, "{cmd}").expect("write helper command");
+        stdin.flush().expect("flush helper command");
+    }
+
+    fn drain(&self) {
+        while self.lines.try_recv().is_ok() {}
+    }
+
+    fn status(&mut self) -> Value {
+        self.drain();
+        self.send("STATUS");
+        loop {
+            let v = self.recv("status");
+            if v["kind"].as_str() == Some("status") {
+                return v;
+            }
+        }
+    }
+
+    /// Send a command that ends with a STATUS reply (after any async work).
+    fn cmd(&mut self, cmd: &str) -> Value {
+        self.drain();
+        self.send(cmd);
+        loop {
+            let v = self.recv("status");
+            if v["kind"].as_str() == Some("status") {
+                return v;
+            }
+        }
+    }
+
+    /// STATUS again until the focused pane is done loading.
+    fn wait_ready(&mut self) -> Value {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let st = self.status();
+            if st["state"].as_str() == Some("ready") {
+                return st;
+            }
+            assert!(Instant::now() < deadline, "pane did not finish loading: {st}");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    /// Send a command that starts a list reload, then wait for the reload.
+    fn cmd_ready(&mut self, cmd: &str) -> Value {
+        let _ = self.cmd(cmd);
+        self.wait_ready()
+    }
+
+    fn open(&mut self, folder: &Path) -> Value {
+        self.drain();
+        self.send(&format!("OPEN {}", folder.display()));
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let st = self.status();
+            let want = folder.to_string_lossy().to_string();
+            if st["state"].as_str() == Some("ready") && st["folder"].as_str().map_or(false, |f| f.trim_end_matches('\\').eq_ignore_ascii_case(want.trim_end_matches('\\'))) {
+                return st;
+            }
+            assert!(Instant::now() < deadline, "folder did not load: {st}");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn visible(st: &Value) -> Vec<String> {
+    st["visible_names"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()).unwrap_or_default()
+}
+
+fn selected(st: &Value) -> Vec<String> {
+    st["selected_names"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()).unwrap_or_default()
+}
+
+fn sidebar_has(st: &Value, kind: &str, path: &Path) -> bool {
+    let want = path.to_string_lossy().to_lowercase();
+    st["sidebar_items"].as_array().map_or(false, |rows| {
+        rows.iter().any(|r| {
+            r["kind"].as_str() == Some(kind) && r["path"].as_str().map_or(false, |p| p.to_lowercase().trim_end_matches('\\') == want.trim_end_matches('\\'))
+        })
+    })
+}
+
+fn zip_names(path: &Path) -> Vec<String> {
+    let f = std::fs::File::open(path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
+    let mut za = zip::ZipArchive::new(f).unwrap_or_else(|e| panic!("not a ZIP {}: {e}", path.display()));
+    (0..za.len()).map(|i| za.by_index(i).unwrap().name().to_string()).collect()
+}
+
+#[test]
+fn file_explorer_gap_features() {
+    let td = TempDir::new("all");
+    let local = td.dir.clone();
+    let work = local.join("work");
+    std::fs::create_dir_all(work.join("Sub")).unwrap();
+    std::fs::write(work.join("alpha.txt"), b"alpha").unwrap();
+    std::fs::write(work.join("notes.md"), b"# notes").unwrap();
+    std::fs::write(work.join("Sub").join("inner.txt"), b"inner").unwrap();
+    std::fs::write(work.join("secret.dat"), b"hidden").unwrap();
+    let st = Command::new("attrib").args(["+h", work.join("secret.dat").to_str().unwrap()]).status().expect("attrib");
+    assert!(st.success(), "could not mark secret.dat hidden");
+
+    let mut h = Helper::start(&local);
+    let ready = h.recv("ready");
+    assert_eq!(ready["event"].as_str(), Some("ready"), "{ready}");
+
+    // --- LAYOUT: hidden items are off by default and Ctrl+H toggles them ---
+    let st = h.open(&work);
+    let names = visible(&st);
+    assert!(names.contains(&"alpha.txt".to_string()), "{names:?}");
+    assert!(names.contains(&"Sub".to_string()), "{names:?}");
+    assert!(!names.contains(&"secret.dat".to_string()), "hidden file visible by default: {names:?}");
+    assert_eq!(st["show_hidden"].as_bool(), Some(false));
+    let st = h.cmd_ready("HIDDEN on");
+    assert!(visible(&st).contains(&"secret.dat".to_string()), "hidden file missing after HIDDEN on: {st}");
+    assert_eq!(st["show_hidden"].as_bool(), Some(true));
+    let st = h.cmd_ready("HIDDEN off");
+    assert!(!visible(&st).contains(&"secret.dat".to_string()));
+    let st = h.cmd_ready("HIDDEN toggle");
+    assert!(visible(&st).contains(&"secret.dat".to_string()));
+    let st = h.cmd_ready("HIDDEN");
+    assert!(!visible(&st).contains(&"secret.dat".to_string()));
+    let st = h.cmd_ready("SET show_hidden on");
+    assert_eq!(st["show_hidden"].as_bool(), Some(true));
+    let st = h.cmd_ready("SET show_hidden off");
+    assert_eq!(st["show_hidden"].as_bool(), Some(false));
+
+    // --- VIEWS: new List and Tiles modes ---
+    let st = h.cmd("VIEW list");
+    assert_eq!(st["view"].as_str(), Some("list"));
+    let st = h.cmd("VIEW tiles");
+    assert_eq!(st["view"].as_str(), Some("tiles"));
+    let st = h.cmd("VIEW details");
+    assert_eq!(st["view"].as_str(), Some("details"));
+
+    // --- NEW submenu item types ---
+    for (cmd, name) in [
+        ("NEW folder", "New folder"),
+        ("NEW txt", "New Text Document.txt"),
+        ("NEW rtf", "New Rich Text Document.rtf"),
+        ("NEW md", "New Markdown Document.md"),
+        ("NEW bmp", "New Bitmap Image.bmp"),
+        ("NEW zip", "New ZIP Archive.zip"),
+    ] {
+        let st = h.cmd_ready(cmd);
+        assert!(visible(&st).contains(&name.to_string()), "{cmd}: {name} not listed: {st}");
+        assert!(work.join(name).exists(), "{cmd}: {name} not on disk");
+    }
+    assert!(work.join("New folder").is_dir());
+    assert_eq!(std::fs::metadata(work.join("New Bitmap Image.bmp")).unwrap().len(), 58);
+    assert_eq!(&std::fs::read(work.join("New Bitmap Image.bmp")).unwrap()[..2], b"BM");
+    assert!(std::fs::read_to_string(work.join("New Rich Text Document.rtf")).unwrap().starts_with("{\\rtf1"));
+    assert_eq!(zip_names(&work.join("New ZIP Archive.zip")), Vec::<String>::new());
+    // Running NEW txt again never overwrites: it picks the next name.
+    let st = h.cmd_ready("NEW txt");
+    assert!(visible(&st).contains(&"New Text Document (2).txt".to_string()), "{st}");
+    assert!(work.join("New Text Document (2).txt").exists());
+
+    // --- BATCH RENAME: command on the selection ---
+    let st = h.cmd("SELECT alpha.txt");
+    assert_eq!(selected(&st), vec!["alpha.txt".to_string()]);
+    let st = h.cmd_ready("BATCHRENAME report-{n:02}-{date}");
+    let renamed = format!("report-01-{}.txt", crate_date());
+    assert!(visible(&st).contains(&renamed), "renamed file missing: {st}");
+    assert!(work.join(format!("report-01-{}.txt", crate_date())).exists());
+    assert!(!work.join("alpha.txt").exists());
+    // Invalid pattern keeps everything unchanged and reports an error.
+    let st = h.cmd("SELECT notes.md");
+    assert_eq!(selected(&st), vec!["notes.md".to_string()]);
+    let st = h.cmd("BATCHRENAME bad:name");
+    let st = { let _ = st; h.wait_ready() };
+    let st = { let _ = &st; h.status() };
+    assert!(work.join("notes.md").exists(), "file lost after a bad pattern");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Batch rename"), "no error notice: {st}");
+
+    // --- BATCH RENAME panel ---
+    let st = h.cmd("PANEL rename");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("rename"), "{st}");
+    assert_eq!(st["panel"]["fields"][0].as_str(), Some("{name}-{n}"));
+    let st = h.cmd("PANELFIELD 0|doc-{n}.{ext}");
+    let rows = st["panel"]["rows"].as_array().cloned().unwrap_or_default();
+    assert!(rows.iter().any(|r| r.as_str().unwrap_or("").contains("doc-1.md")), "preview missing: {st}");
+    let st = h.cmd("PANELCLICK 0");
+    assert!(st["panel"].is_null(), "panel should close after rename: {st}");
+    assert!(st["notice"].as_str().unwrap_or("").starts_with("Renamed"), "{st}");
+    let st = h.wait_ready();
+    assert!(visible(&st).contains(&"doc-1.md".to_string()), "{st}");
+    assert!(work.join("doc-1.md").exists());
+    assert!(!work.join("notes.md").exists());
+
+    // --- COMPRESS to ZIP ---
+    let st = h.cmd("SELECT doc-1.md");
+    let _ = st;
+    let st = h.cmd_ready("COMPRESS sel");
+    assert!(visible(&st).contains(&"doc-1.zip".to_string()), "zip not listed: {st}");
+    assert_eq!(zip_names(&work.join("doc-1.zip")), vec!["doc-1.md".to_string()]);
+    assert_eq!(st["op_ok"].as_bool(), Some(true), "{st}");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Created doc-1.zip"), "{st}");
+    // The whole folder (folders inside are stored with their paths).
+    let st = h.cmd_ready("COMPRESS all");
+    let all_zip = work.join(format!("{}.zip", work.file_name().unwrap().to_string_lossy()));
+    assert!(all_zip.exists(), "folder zip missing: {st}");
+    let entries = zip_names(&all_zip);
+    assert!(entries.contains(&"Sub/inner.txt".to_string()), "nested entry missing: {entries:?}");
+    assert!(entries.contains(&"Sub/".to_string()), "{entries:?}");
+    assert!(entries.contains(&"doc-1.md".to_string()), "{entries:?}");
+    // A second COMPRESS all must not archive the ZIP made by the first run.
+    let st = h.cmd_ready("COMPRESS all");
+    let all_zip2 = work.join(format!("{} (2).zip", work.file_name().unwrap().to_string_lossy()));
+    assert!(all_zip2.exists(), "second folder zip missing: {st}");
+    let entries2 = zip_names(&all_zip2);
+    let first_name = all_zip.file_name().unwrap().to_string_lossy().to_string();
+    assert!(!entries2.iter().any(|e| e.eq_ignore_ascii_case(&first_name)), "second zip contains the first archive: {entries2:?}");
+
+    // --- DRAG AND DROP: shell data object (drag out) ---
+    let st = h.cmd("SELECT doc-1.md");
+    assert_eq!(selected(&st), vec!["doc-1.md".to_string()]);
+    let st = h.cmd("DRAGDATA");
+    let files: Vec<String> = st["drag_files"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
+    assert_eq!(files.len(), 1, "drag data: {st}");
+    assert!(files[0].to_lowercase().ends_with("doc-1.md"), "{files:?}");
+
+    // --- DRAG AND DROP: drop in (copy to folder, conflict renamed) ---
+    let drop_src = local.join("drop_src");
+    let drop_dest = local.join("drop_dest");
+    std::fs::create_dir_all(&drop_src).unwrap();
+    std::fs::create_dir_all(&drop_dest).unwrap();
+    std::fs::write(drop_src.join("a.txt"), b"A").unwrap();
+    std::fs::write(drop_src.join("b.txt"), b"B").unwrap();
+    let st = h.cmd(&format!("DROP {}|{}|{}", drop_dest.display(), drop_src.join("a.txt").display(), drop_src.join("b.txt").display()));
+    assert_eq!(st["op_ok"].as_bool(), Some(true), "{st}");
+    assert_eq!(std::fs::read(drop_dest.join("a.txt")).unwrap(), b"A");
+    assert_eq!(std::fs::read(drop_dest.join("b.txt")).unwrap(), b"B");
+    // Dropping a.txt again keeps both copies (the new one gets a new name).
+    let st = h.cmd(&format!("DROP {}|{}", drop_dest.display(), drop_src.join("a.txt").display()));
+    assert_eq!(st["op_ok"].as_bool(), Some(true), "{st}");
+    let count = std::fs::read_dir(&drop_dest).unwrap().filter_map(|e| e.ok()).count();
+    assert_eq!(count, 3, "conflict copy should be renamed, files: {:?}", std::fs::read_dir(&drop_dest).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name()).collect::<Vec<_>>());
+    assert_eq!(std::fs::read(drop_dest.join("a.txt")).unwrap(), b"A");
+    // Dropping into the same folder does nothing.
+    let st = h.cmd(&format!("DROP {}|{}", drop_dest.display(), drop_dest.join("a.txt").display()));
+    assert_eq!(st["op_running"].as_bool(), Some(false), "{st}");
+    // A missing target folder is refused.
+    let st = h.cmd(&format!("DROP {}|{}", local.join("no-such-dir").display(), drop_src.join("a.txt").display()));
+    assert!(st["notice"].as_str().unwrap_or("").contains("not found"), "{st}");
+    // Dropping back into the work folder works too.
+    let st = h.cmd(&format!("DROP {}|{}", work.display(), drop_src.join("b.txt").display()));
+    assert_eq!(st["op_ok"].as_bool(), Some(true), "{st}");
+    assert!(work.join("b.txt").exists());
+    let st = h.cmd_ready("REFRESH");
+    assert!(visible(&st).contains(&"b.txt".to_string()), "{st}");
+
+    // --- PIN / UNPIN Quick Access ---
+    let st = h.open(&work);
+    assert_eq!(st["state"].as_str(), Some("ready"));
+    let st = h.cmd("PIN");
+    assert!(sidebar_has(&st, "pin", &work), "pin row missing: {st}");
+    let pins = std::fs::read_to_string(local.join("pins.txt")).expect("pins.txt");
+    assert!(pins.to_lowercase().contains(&work.to_string_lossy().to_lowercase()));
+    let st = h.cmd("PIN");
+    assert!(st["notice"].as_str().unwrap_or("").contains("already pinned"), "{st}");
+    let st = h.cmd("UNPIN");
+    assert!(!sidebar_has(&st, "pin", &work), "pin row still there after UNPIN: {st}");
+    let pins = std::fs::read_to_string(local.join("pins.txt")).unwrap_or_default();
+    assert!(pins.trim().is_empty(), "{pins:?}");
+
+    // --- SHARE and OPENWITH in helper mode (window-only actions) ---
+    let st = h.cmd("SELECT b.txt");
+    assert_eq!(selected(&st), vec!["b.txt".to_string()]);
+    let st = h.cmd("SHARE");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Share is ready for 1 file"), "{st}");
+    let st = h.cmd("OPENWITH");
+    assert!(st["notice"].as_str().unwrap_or("").contains("needs the window"), "{st}");
+
+    // --- Sidebar: network row always, cloud rows when a sync folder exists ---
+    let st = h.status();
+    let items = st["sidebar_items"].as_array().cloned().unwrap_or_default();
+    assert!(items.iter().any(|r| r["kind"].as_str() == Some("network")), "network row missing: {items:?}");
+    let local_app = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).map(|p| p.join("Proton").join("Proton Drive"));
+    if let Some(p) = local_app {
+        if p.is_dir() {
+            assert!(sidebar_has(&st, "cloud", &p), "cloud row missing for {}", p.display());
+        }
+    }
+}
+
+fn crate_date() -> String {
+    // Local copy of the {date} token (UTC YYYY-MM-DD) so the test does not
+    // depend on the app's private module.
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let days = (secs / 86_400) as i64;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let mut y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    if m <= 2 {
+        y += 1;
+    }
+    format!("{y:04}-{m:02}-{d:02}")
+}

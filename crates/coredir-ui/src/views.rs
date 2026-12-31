@@ -8,6 +8,10 @@ use crate::scene::Rect;
 pub enum ViewMode {
     #[default]
     Details,
+    /// Small-icon list: one compact column with name and size.
+    List,
+    /// Medium icons with the name and size beside them (D-109).
+    Tiles,
     Grid,
     Columns,
 }
@@ -16,6 +20,8 @@ impl ViewMode {
     pub fn as_str(self) -> &'static str {
         match self {
             ViewMode::Details => "details",
+            ViewMode::List => "list",
+            ViewMode::Tiles => "tiles",
             ViewMode::Grid => "grid",
             ViewMode::Columns => "columns",
         }
@@ -24,16 +30,25 @@ impl ViewMode {
     pub fn parse(s: &str) -> Option<ViewMode> {
         match s.trim().to_ascii_lowercase().as_str() {
             "details" => Some(ViewMode::Details),
+            "list" => Some(ViewMode::List),
+            "tiles" => Some(ViewMode::Tiles),
             "grid" => Some(ViewMode::Grid),
             "columns" => Some(ViewMode::Columns),
             _ => None,
         }
     }
 
-    /// F6 cycles Details -> Grid -> Columns -> Details.
+    /// True for the cell-based icon views (Tiles and Grid).
+    pub fn is_icons(self) -> bool {
+        matches!(self, ViewMode::Tiles | ViewMode::Grid)
+    }
+
+    /// F6 cycles Details -> List -> Tiles -> Grid -> Columns -> Details.
     pub fn next(self) -> ViewMode {
         match self {
-            ViewMode::Details => ViewMode::Grid,
+            ViewMode::Details => ViewMode::List,
+            ViewMode::List => ViewMode::Tiles,
+            ViewMode::Tiles => ViewMode::Grid,
             ViewMode::Grid => ViewMode::Columns,
             ViewMode::Columns => ViewMode::Details,
         }
@@ -43,6 +58,9 @@ impl ViewMode {
 pub const GRID_CELL_W: f32 = 112.0;
 pub const GRID_CELL_H: f32 = 112.0;
 pub const GRID_ICON_SIZE: f32 = 48.0;
+pub const TILE_W: f32 = 200.0;
+pub const TILE_H: f32 = 72.0;
+pub const TILE_ICON_SIZE: f32 = 48.0;
 pub const MILLER_MIN_COL_W: f32 = 190.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,6 +102,44 @@ pub fn grid_cell_at(body: Rect, cols: usize, x: f32, y: f32) -> Option<usize> {
     Some(row * cols + col.min(cols - 1))
 }
 
+/// Layout of an icon view: Grid uses 112 DIP cells, Tiles uses wider 200 x
+/// 72 DIP cells with the name beside the icon. Other views return a one-row
+/// placeholder layout (the caller only uses this for icon views).
+pub fn cell_layout(view: ViewMode, body: Rect) -> GridLayout {
+    if view == ViewMode::Tiles {
+        let w = (body.r - body.l).max(0.0);
+        let h = (body.b - body.t).max(0.0);
+        let cols = ((w / TILE_W).floor() as usize).max(1);
+        let rows = ((h / TILE_H).floor() as usize).max(1);
+        GridLayout { cols, rows, visible_cells: cols * rows }
+    } else {
+        grid_layout(body)
+    }
+}
+
+/// Cell rectangle of an icon view (Grid or Tiles).
+pub fn cell_rect(view: ViewMode, body: Rect, cols: usize, slot: usize) -> Rect {
+    let (cw, ch) = if view == ViewMode::Tiles { (TILE_W, TILE_H) } else { (GRID_CELL_W, GRID_CELL_H) };
+    let cols = cols.max(1);
+    let col = slot % cols;
+    let row = slot / cols;
+    let l = body.l + col as f32 * cw;
+    let t = body.t + row as f32 * ch;
+    Rect::new(l, t, (l + cw).min(body.r.max(l)), (t + ch).min(body.b.max(t)))
+}
+
+/// Cell slot under the pointer for an icon view, or None outside the body.
+pub fn cell_at(view: ViewMode, body: Rect, cols: usize, x: f32, y: f32) -> Option<usize> {
+    if x < body.l || x >= body.r || y < body.t || y >= body.b {
+        return None;
+    }
+    let (cw, ch) = if view == ViewMode::Tiles { (TILE_W, TILE_H) } else { (GRID_CELL_W, GRID_CELL_H) };
+    let cols = cols.max(1);
+    let col = ((x - body.l) / cw).floor() as usize;
+    let row = ((y - body.t) / ch).floor() as usize;
+    Some(row * cols + col.min(cols - 1))
+}
+
 /// Equal-width columns across the area for the Miller (columns) view. When
 /// the area is too narrow for all requested columns, only as many as fit at
 /// `MILLER_MIN_COL_W` are returned (at least one). The returned rectangles
@@ -119,11 +175,39 @@ mod tests {
         assert_eq!(ViewMode::parse("grid"), Some(ViewMode::Grid));
         assert_eq!(ViewMode::parse(" COLUMNS "), Some(ViewMode::Columns));
         assert_eq!(ViewMode::parse("details"), Some(ViewMode::Details));
-        assert_eq!(ViewMode::parse("tiles"), None);
+        assert_eq!(ViewMode::parse("list"), Some(ViewMode::List));
+        assert_eq!(ViewMode::parse("tiles"), Some(ViewMode::Tiles));
+        assert_eq!(ViewMode::parse("bogus"), None);
         assert_eq!(ViewMode::Details.as_str(), "details");
-        assert_eq!(ViewMode::Details.next(), ViewMode::Grid);
+        assert_eq!(ViewMode::List.as_str(), "list");
+        assert_eq!(ViewMode::Tiles.as_str(), "tiles");
+        assert_eq!(ViewMode::Details.next(), ViewMode::List);
+        assert_eq!(ViewMode::List.next(), ViewMode::Tiles);
+        assert_eq!(ViewMode::Tiles.next(), ViewMode::Grid);
         assert_eq!(ViewMode::Grid.next(), ViewMode::Columns);
         assert_eq!(ViewMode::Columns.next(), ViewMode::Details);
+        assert!(ViewMode::Tiles.is_icons() && ViewMode::Grid.is_icons());
+        assert!(!ViewMode::Details.is_icons() && !ViewMode::List.is_icons() && !ViewMode::Columns.is_icons());
+    }
+
+    #[test]
+    fn tile_cells_and_hit_testing() {
+        let b = body(); // 1390 x 800
+        let l = cell_layout(ViewMode::Tiles, b);
+        assert_eq!(l.cols, 6); // 1390 / 200 = 6.95
+        assert_eq!(l.rows, 11); // 800 / 72 = 11.1
+        let c0 = cell_rect(ViewMode::Tiles, b, l.cols, 0);
+        assert_eq!(c0, Rect::new(210.0, 100.0, 410.0, 172.0));
+        let c1 = cell_rect(ViewMode::Tiles, b, l.cols, 1);
+        assert_eq!(c1, Rect::new(410.0, 100.0, 610.0, 172.0));
+        assert_eq!(cell_at(ViewMode::Tiles, b, l.cols, 410.0, 100.0), Some(1));
+        assert_eq!(cell_at(ViewMode::Tiles, b, l.cols, 409.9, 171.9), Some(0));
+        assert_eq!(cell_at(ViewMode::Tiles, b, l.cols, 209.9, 100.0), None);
+        // Grid geometry is unchanged through the generic helpers.
+        let g = cell_layout(ViewMode::Grid, b);
+        assert_eq!(g.cols, grid_layout(b).cols);
+        assert_eq!(cell_rect(ViewMode::Grid, b, g.cols, 0), grid_cell_rect(b, g.cols, 0));
+        assert_eq!(cell_at(ViewMode::Grid, b, g.cols, 300.0, 150.0), grid_cell_at(b, g.cols, 300.0, 150.0));
     }
 
     #[test]

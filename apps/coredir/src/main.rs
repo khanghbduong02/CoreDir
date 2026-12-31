@@ -18,7 +18,9 @@ mod instance;
 mod phase3;
 mod preview;
 mod search;
+mod share;
 mod shellglue;
+mod tools;
 mod ui3;
 mod update;
 
@@ -59,11 +61,14 @@ fn print_usage() {
          PREVIEW [on|off|toggle|<path>], PREVIEWPAGE <next|prev|N>,\n\
          EXTRACT [all|sel] <dest>, EXTRACTALL, EXTRACTSEL, EXTRACTCANCEL, ARCHIVEPASS <pw>, OPENENTRY <name>\n\
          TERMINAL, COPYPATH, DUPLICATE, UPDATE [check|download|skip],\n\
+         HIDDEN [on|off|toggle], NEW <folder|txt|rtf|md|bmp|zip>, BATCHRENAME <pattern>,\n\
+         COMPRESS [sel|all], SHARE, OPENWITH, PIN, UNPIN, DROP <dest>|<src>..., DRAGDATA,\n\
          Phase 3 UI: PANEL <versions|jobs|vault|content|updates|close>, PANELCLICK <n>,\n\
          PANELFIELD <n>|<text>, SHIFTDELETE\n\
          Keys: Ctrl+T/W/D/F2/R/L, Ctrl+Tab, Ctrl+PgUp/PgDn (Shift = move tab),\n\
          Ctrl+1..9, F8 dual pane, F4 sidebar, F5 refresh, F6 view, F7 theme, Tab pane, Alt+Left/Right/Up,\n\
          Ctrl+Alt+T terminal, Ctrl+Shift+C copy path, Ctrl+Shift+D duplicate,\n\
+         Ctrl+H hidden items, F6 cycles Details/List/Tiles/Grid/Columns,\n\
          Space preview, Esc close preview, PgUp/PgDn PDF page, F9 Versions, F10 Jobs, F11 Content settings,\n\
          F12 Updates,\n\
          Shift+Delete moves selected files to the Delete Vault (opt-in),\n\

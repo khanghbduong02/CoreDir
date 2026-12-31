@@ -49,7 +49,9 @@ use coredir_ui::scene::{
     OverlayInputView, OverlayRowView, PaneView, Rect, PreviewView, RenameView, Scene, SceneInput, SearchView,
     SidebarRowView, SidebarView, TabView,
 };
-use coredir_ui::sidebar::{Sidebar, SidebarData, SidebarRow, SidebarRowKind, SidebarVaultEntry};
+use coredir_ui::sidebar::{Sidebar, SidebarData, SidebarPin, SidebarRow, SidebarRowKind, SidebarVaultEntry};
+use crate::share;
+use crate::tools;
 use coredir_ui::sys::{load_sidebar_data, process_memory};
 use coredir_ui::theme::Tokens;
 use coredir_ui::window;
@@ -71,11 +73,14 @@ use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::UI::Controls::SetScrollInfo;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, RegisterHotKey, ReleaseCapture, SetCapture, SetFocus, UnregisterHotKey, VK_A, VK_BACK, VK_CONTROL, VK_D, VK_DELETE,
+    GetKeyState, RegisterHotKey, ReleaseCapture, SetCapture, SetFocus, UnregisterHotKey, VK_A, VK_BACK, VK_H, VK_CONTROL, VK_D, VK_DELETE,
     VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_F4, VK_F5, VK_F8, VK_HOME, VK_L, VK_LEFT, VK_MENU,
     VK_NEXT, VK_PRIOR, VK_R, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_T, VK_TAB, VK_UP, VK_W,
 };
-use windows::Win32::UI::Shell::{ShellExecuteExW, ShellExecuteW, SHELLEXECUTEINFOW, SEE_MASK_INVOKEIDLIST};
+use windows::Win32::UI::Shell::{
+    DragAcceptFiles, DragFinish, DragQueryFileW, DragQueryPoint, ShellExecuteExW, ShellExecuteW, HDROP,
+    SHELLEXECUTEINFOW, SEE_MASK_INVOKEIDLIST,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, GetScrollInfo,
     GetWindowLongPtrW, KillTimer, PostMessageW, PostQuitMessage, SetTimer,
@@ -85,7 +90,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SIF_TRACKPOS, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOW, SW_SHOWNOACTIVATE, SW_SHOWNORMAL, WM_APP,
     WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_COPYDATA, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
     WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_TIMER, WM_VSCROLL,
+    WM_DROPFILES, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_TIMER, WM_VSCROLL,
 };
 
 pub const WM_APP_BACKEND: u32 = WM_APP + 1;
@@ -101,6 +106,7 @@ pub const WM_APP_PREVIEW: u32 = WM_APP + 12;
 pub const WM_APP_ARCHIVE: u32 = WM_APP + 14;
 /// Update worker replied with a JSON line (Phase 4 / D-108).
 pub const WM_APP_UPDATE: u32 = WM_APP + 17;
+pub const WM_APP_SHARE: u32 = WM_APP + 18;
 /// Timer that catches a hung shell menu handler (1.9 s).
 const MENU_TIMER_ID: usize = 1;
 /// Timer for the search-as-you-type debounce (30 ms after the last key).
@@ -293,6 +299,25 @@ pub enum Command {
     Duplicate,
     /// Update check, download or skip (the Updates panel uses the same worker).
     Update(UpdateCmd),
+    // D-109: File Explorer gaps.
+    /// Show/hide hidden and system items: None = toggle, Some = explicit.
+    Hidden(Option<bool>),
+    /// Create a new item type in the focused folder (tools::NEW_KINDS keys).
+    New(String),
+    /// Batch rename the selected items with a pattern (all or nothing).
+    BatchRename(String),
+    /// Compress the selection (or the whole folder) to a ZIP beside it.
+    Compress { selected: bool },
+    /// Open the Windows Share sheet for the selected files.
+    Share,
+    /// Show the "Open with" dialog for the focused item.
+    OpenWith,
+    /// Pin/unpin the focused folder in Quick Access: None = toggle.
+    Pin(Option<bool>),
+    /// Copy dropped paths into a folder (drag and drop in, helper DROP).
+    Drop { dest: String, sources: Vec<String> },
+    /// Test hook: build the shell drag data object for the selection.
+    DragData,
 }
 
 /// Sub-command of helper `PREVIEW`.
@@ -315,6 +340,8 @@ pub enum ColumnCmd {
 fn parse_view(s: &str) -> Option<ViewMode> {
     match s.to_ascii_lowercase().as_str() {
         "details" => Some(ViewMode::Details),
+        "list" => Some(ViewMode::List),
+        "tiles" => Some(ViewMode::Tiles),
         "grid" => Some(ViewMode::Grid),
         "columns" => Some(ViewMode::Columns),
         _ => None,
@@ -617,6 +644,25 @@ pub fn parse_command(line: &str) -> Option<Command> {
             "skip" => Some(Command::Update(UpdateCmd::Skip)),
             _ => None,
         },
+        "HIDDEN" => match rest.to_ascii_lowercase().as_str() {
+            "" | "toggle" => Some(Command::Hidden(None)),
+            "on" | "true" | "1" => Some(Command::Hidden(Some(true))),
+            "off" | "false" | "0" => Some(Command::Hidden(Some(false))),
+            _ => None,
+        },
+        "NEW" if !rest.is_empty() => Some(Command::New(rest.to_string())),
+        "BATCHRENAME" if !rest.is_empty() => Some(Command::BatchRename(rest.to_string())),
+        "COMPRESS" => match rest.to_ascii_lowercase().as_str() {
+            "" | "sel" | "selected" => Some(Command::Compress { selected: true }),
+            "all" | "folder" => Some(Command::Compress { selected: false }),
+            _ => None,
+        },
+        "SHARE" if rest.is_empty() => Some(Command::Share),
+        "OPENWITH" if rest.is_empty() => Some(Command::OpenWith),
+        "PIN" if rest.is_empty() => Some(Command::Pin(Some(true))),
+        "UNPIN" if rest.is_empty() => Some(Command::Pin(Some(false))),
+        "DROP" => split_pipe_paths(rest).map(|(dest, sources)| Command::Drop { dest, sources }),
+        "DRAGDATA" if rest.is_empty() => Some(Command::DragData),
         _ => phase3::parse_cmd(verb, rest).map(Command::Phase3),
     }
 }
@@ -713,6 +759,8 @@ struct Drag {
     /// Selection before the press, used when the drag is additive (Ctrl).
     base: Vec<u32>,
     moved: bool,
+    /// The press landed on an item row, so a drag can leave the window.
+    on_row: bool,
     pane: usize,
 }
 
@@ -839,6 +887,7 @@ enum OpJob {
     Recycle { paths: Vec<String>, ctl: Arc<OpControl> },
     Undo { ctl: Arc<OpControl> },
     Redo { ctl: Arc<OpControl> },
+    Compress { folder: String, sources: Vec<String>, dest: String },
 }
 
 struct OpDone {
@@ -872,6 +921,38 @@ fn spawn_ops_worker(hwnd: HWND, journal: PathBuf) -> (Sender<OpJob>, Receiver<Op
                 OpJob::Recycle { paths, ctl } => ops::recycle_paths(&paths, &journal, &ctl, &progress),
                 OpJob::Undo { ctl } => ops::undo(&journal, &ctl, &progress),
                 OpJob::Redo { ctl } => ops::redo(&journal, &ctl, &progress),
+                OpJob::Compress { folder, sources, dest } => {
+                    let started = Instant::now();
+                    let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+                    match crate::tools::compress_to_zip(Path::new(&folder), &sources, Path::new(&dest)) {
+                        Ok(st) => OpOutcome {
+                            ok: true,
+                            error: None,
+                            files: st.files as u64,
+                            files_done: st.files as u64,
+                            bytes: st.bytes_in,
+                            bytes_done: st.bytes_in,
+                            failed: 0,
+                            skipped: 0,
+                            canceled: false,
+                            verified: false,
+                            ms: ms(started),
+                        },
+                        Err(e) => OpOutcome {
+                            ok: false,
+                            error: Some(e),
+                            files: 0,
+                            files_done: 0,
+                            bytes: 0,
+                            bytes_done: 0,
+                            failed: 1,
+                            skipped: 0,
+                            canceled: false,
+                            verified: false,
+                            ms: ms(started),
+                        },
+                    }
+                }
             };
             if done_tx.send(OpDone { outcome }).is_ok() {
                 post_msg(bits, WM_APP_OPS, 0, 0);
@@ -1269,6 +1350,13 @@ struct App {
     update_rx: Receiver<String>,
     update_auto_checked: bool,
     closing_for_update: bool,
+    /// Name of the ZIP being written by the ops worker (for the notice).
+    compress_notice: Option<String>,
+    /// Windows Share sheet worker channel.
+    share_tx: Sender<Result<share::Prepared, String>>,
+    share_rx: Receiver<Result<share::Prepared, String>>,
+    /// File list read back from the last DRAGDATA shell data object.
+    drag_files: Option<Vec<String>>,
 }
 
 fn trace_at(app: &App, label: &str) {
@@ -1370,6 +1458,9 @@ pub fn run_window(opts: RunOptions) -> i32 {
         }
     };
     window::set_window_icon(hwnd);
+    unsafe {
+        DragAcceptFiles(hwnd, true);
+    }
     let dpi = window::get_dpi(hwnd);
     // Bench window: 1600 x 1000 DIPs (37 visible rows on any DPI, decision D-011/D-047).
     let (cw, ch) = match opts.mode {
@@ -1448,6 +1539,7 @@ pub fn run_window(opts: RunOptions) -> i32 {
             }
         });
     }
+    let (share_tx, share_rx) = std::sync::mpsc::channel::<Result<share::Prepared, String>>();
     let (sched_tx, sched_rx) = std::sync::mpsc::channel::<SchedMsg>();
     let (search_tx, search_rx, index_rx) = search::spawn_search_worker(
         hwnd,
@@ -1604,6 +1696,10 @@ pub fn run_window(opts: RunOptions) -> i32 {
         update_rx,
         update_auto_checked: false,
         closing_for_update: false,
+        compress_notice: None,
+        share_tx,
+        share_rx,
+        drag_files: None,
     });
     let app_ptr: *mut App = &mut *app;
     unsafe {
@@ -1887,11 +1983,15 @@ impl App {
                 let cols = p.columns.layout(l.x0, l.x1);
                 if let Some(top_idx) = p.list.pos_of(rr.row) {
                     let slot = top_idx.saturating_sub(p.list.top);
-                    let (rx, rw, ry) = if p.view == ViewMode::Grid {
+                    let (rx, rw, ry) = if p.view.is_icons() {
                         let body = Rect::new(l.x0, l.body_top, l.x1, l.body_bottom);
-                        let gl = views::grid_layout(body);
-                        let cr = views::grid_cell_rect(body, gl.cols, slot);
-                        (cr.l + 6.0, (cr.r - cr.l - 12.0).max(60.0), cr.b - 20.0)
+                        let gl = views::cell_layout(p.view, body);
+                        let cr = views::cell_rect(p.view, body, gl.cols, slot);
+                        if p.view == ViewMode::Tiles {
+                            (cr.l + 10.0, (cr.r - cr.l - 20.0).max(60.0), cr.t + 8.0)
+                        } else {
+                            (cr.l + 6.0, (cr.r - cr.l - 12.0).max(60.0), cr.b - 20.0)
+                        }
                     } else {
                         (
                             cols.name_l + 2.0,
@@ -1947,6 +2047,7 @@ impl App {
         self.list_gen += 1;
         let gen = self.list_gen;
         let password = self.archive_password.clone();
+        let show_hidden = self.settings.show_hidden;
         let request = {
             let p = &mut self.panes[pi];
             p.list.begin_load(folder);
@@ -1960,7 +2061,7 @@ impl App {
             p.miller_active = 0;
             p.list_gen = gen;
             let arena = Some(std::mem::take(&mut p.list.arena));
-            ListRequest { generation: gen, folder: Some(full), sort: p.list.sort, arena, password }
+            ListRequest { generation: gen, folder: Some(full), sort: p.list.sort, arena, password, show_hidden }
         };
         unsafe {
             let _ = KillTimer(self.hwnd, SEARCH_TIMER_ID);
@@ -2076,12 +2177,13 @@ impl App {
         }
         self.list_gen += 1;
         let gen = self.list_gen;
+        let show_hidden = self.settings.show_hidden;
         let request = {
             let p = &mut self.panes[pi];
             let arena = std::mem::take(&mut p.list.arena);
             p.list.begin_sort();
             p.list_gen = gen;
-            ListRequest { generation: gen, folder: None, sort: p.list.sort, arena: Some(arena), password: None }
+            ListRequest { generation: gen, folder: None, sort: p.list.sort, arena: Some(arena), password: None, show_hidden }
         };
         if let Some(pool) = &self.list_pool {
             pool.request(request);
@@ -3228,6 +3330,76 @@ impl App {
                     HelperReply::Status
                 }
             }
+            Command::Hidden(h) => {
+                self.pending = None;
+                self.set_hidden(h);
+                HelperReply::Status
+            }
+            Command::New(kind) => {
+                self.pending = None;
+                if self.new_item_cmd(&kind) {
+                    self.pending = Some(Pending::Status);
+                    HelperReply::Pending
+                } else {
+                    HelperReply::Status
+                }
+            }
+            Command::BatchRename(pattern) => {
+                self.pending = None;
+                if self.batch_rename(&pattern) {
+                    self.pending = Some(Pending::Status);
+                    HelperReply::Pending
+                } else {
+                    HelperReply::Status
+                }
+            }
+            Command::Compress { selected } => {
+                self.pending = None;
+                if self.compress_cmd(selected) {
+                    self.pending = Some(Pending::Status);
+                    HelperReply::Pending
+                } else {
+                    HelperReply::Status
+                }
+            }
+            Command::Drop { dest, sources } => {
+                self.pending = None;
+                if self.drop_copy_to(&dest, &sources) {
+                    self.pending = Some(Pending::Status);
+                    HelperReply::Pending
+                } else {
+                    HelperReply::Status
+                }
+            }
+            Command::Share => {
+                self.pending = None;
+                self.start_share();
+                HelperReply::Status
+            }
+            Command::OpenWith => {
+                self.pending = None;
+                if self.interactive {
+                    self.open_with();
+                } else {
+                    self.notice = Some("Open with needs the window.".into());
+                    self.update_metrics();
+                }
+                HelperReply::Status
+            }
+            Command::Pin(want) => {
+                self.pending = None;
+                self.pin_current(want);
+                HelperReply::Status
+            }
+            Command::DragData => {
+                self.pending = None;
+                let paths = self.selected_paths(self.focused);
+                match shellglue::drag_data_object(&paths).and_then(|d| shellglue::drag_file_list(&d)) {
+                    Ok(names) => self.drag_files = Some(names),
+                    Err(e) => self.show_error(format!("Drag data: {e}")),
+                }
+                HelperReply::Status
+            }
             Command::NewFolder => {
                 self.pending = None;
                 let pi = self.focused;
@@ -3624,7 +3796,7 @@ impl App {
             Command::PanelField(n, text) => {
                 self.pending = None;
                 if let Some(p) = self.ui3.panel.as_mut() {
-                    if p.kind == PanelKind::Jobs && n < p.inputs.len() {
+                    if (p.kind == PanelKind::Jobs || p.kind == PanelKind::Rename) && n < p.inputs.len() {
                         p.inputs[n] = TextEdit::new(&text);
                         p.confirm = None;
                     }
@@ -3858,7 +4030,7 @@ impl App {
                     if !was_opened && p.list.load == LoadState::Ready {
                         p.list.begin_sort();
                     }
-                    ListRequest { generation: gen, folder: None, sort: cur_sort, arena: Some(done.arena), password: None }
+                    ListRequest { generation: gen, folder: None, sort: cur_sort, arena: Some(done.arena), password: None, show_hidden: self.settings.show_hidden }
                 };
                 if let Some(pool) = &self.list_pool {
                     pool.request(request);
@@ -3980,6 +4152,7 @@ impl App {
             self.notice = Some("CoreDir closed unexpectedly last time. Your settings are safe.".into());
         }
         self.sidebar.apply(m.sidebar);
+        self.load_user_pins();
         self.ui3.content_enabled = m.settings.content_search;
         if self.interactive {
             // Load the vault sidebar, jobs list and content status, then run
@@ -4180,8 +4353,21 @@ impl App {
                         }
                     }
                     SidebarRowKind::Pin(i) => {
-                        if let Some(p) = self.sidebar.pins.get(i) {
-                            let path = p.path.clone();
+                        let path = self.sidebar.all_pins().get(i).map(|p| p.path.clone());
+                        if let Some(path) = path {
+                            let _ = self.navigate_to(self.focused, &path);
+                        }
+                    }
+                    SidebarRowKind::HeaderCloud => {}
+                    SidebarRowKind::Cloud(i) => {
+                        let path = self.sidebar.cloud.get(i).map(|p| p.path.clone());
+                        if let Some(path) = path {
+                            let _ = self.navigate_to(self.focused, &path);
+                        }
+                    }
+                    SidebarRowKind::NetworkShare(i) => {
+                        let path = self.sidebar.network.get(i).map(|p| p.path.clone());
+                        if let Some(path) = path {
                             let _ = self.navigate_to(self.focused, &path);
                         }
                     }
@@ -4359,17 +4545,18 @@ impl App {
                 if col == 0 {
                     let base = if ctrl { self.panes[pi].list.sel.clone() } else { Vec::new() };
                     self.panes[pi].list.click(Some(pos), ctrl, shift);
-                    self.drag = Some(Drag { start_x: x, start_y: y, ctrl, base, moved: false, pane: pi });
+                    self.drag = Some(Drag { start_x: x, start_y: y, ctrl, base, moved: false, on_row: false, pane: pi });
                     return true;
                 }
                 self.invalidate();
             }
             return false;
         }
-        let slot = if self.panes[pi].view == ViewMode::Grid {
+        let slot = if self.panes[pi].view.is_icons() {
+            let view = self.panes[pi].view;
             let body = Rect::new(l.x0, l.body_top, l.x1, l.body_bottom);
-            let gl = views::grid_layout(body);
-            match views::grid_cell_at(body, gl.cols, x, y) {
+            let gl = views::cell_layout(view, body);
+            match views::cell_at(view, body, gl.cols, x, y) {
                 Some(s) => s,
                 None => {
                     if !ctrl && !shift {
@@ -4390,7 +4577,7 @@ impl App {
         } else if !ctrl && !shift {
             self.panes[pi].list.clear_selection();
         }
-        self.drag = Some(Drag { start_x: x, start_y: y, ctrl, base, moved: false, pane: pi });
+        self.drag = Some(Drag { start_x: x, start_y: y, ctrl, base, moved: false, on_row: in_rows && !ctrl, pane: pi });
         self.invalidate();
         true
     }
@@ -4494,6 +4681,27 @@ impl App {
             }
             d.moved = true;
         }
+        if d.on_row {
+            let pi = d.pane;
+            // Drag selected items out to Explorer or another app (interactive window).
+            if self.interactive && !self.block_in_archive(pi, "Drag") {
+                let paths = self.selected_paths(pi);
+                if !paths.is_empty() {
+                    self.drag = None;
+                    self.marquee = None;
+                    unsafe {
+                        let _ = ReleaseCapture();
+                    }
+                    if let Err(e) = shellglue::start_drag(self.hwnd, &paths) {
+                        self.notice = Some(e);
+                        self.update_metrics();
+                    }
+                    self.invalidate();
+                    return;
+                }
+            }
+            d.on_row = false;
+        }
         let pi = d.pane;
         let l = self.panes[pi].layout;
         let cx = x.clamp(l.x0, l.x1);
@@ -4504,11 +4712,12 @@ impl App {
         let top = self.panes[pi].list.top;
         let total = self.panes[pi].list.arena.len();
         let (first, last) = if total > 0 && r.b > r.t {
-            if self.panes[pi].view == ViewMode::Grid {
+            if self.panes[pi].view.is_icons() {
+                let view = self.panes[pi].view;
                 let body = Rect::new(l.x0, l.body_top, l.x1, l.body_bottom);
-                let gl = views::grid_layout(body);
-                let s = views::grid_cell_at(body, gl.cols, sx, sy).unwrap_or(0);
-                let e = views::grid_cell_at(body, gl.cols, cx, cy)
+                let gl = views::cell_layout(view, body);
+                let s = views::cell_at(view, body, gl.cols, sx, sy).unwrap_or(0);
+                let e = views::cell_at(view, body, gl.cols, cx, cy)
                     .unwrap_or_else(|| gl.visible_cells.saturating_sub(1));
                 let a = top + s.min(e);
                 let b = top + s.max(e);
@@ -4722,6 +4931,11 @@ impl App {
                 }
                 v if v == VK_L.0 as u32 => {
                     self.begin_address_edit(pi);
+                    return;
+                }
+                v if v == VK_H.0 as u32 => {
+                    // Ctrl+H toggles hidden and system items (D-109).
+                    self.set_hidden(None);
                     return;
                 }
                 v if v == VK_RETURN.0 as u32 => {
@@ -5128,7 +5342,7 @@ impl App {
             return false;
         }
         if let Some(p) = self.ui3.panel.as_mut() {
-            if p.kind == PanelKind::Jobs {
+            if p.kind == PanelKind::Jobs || p.kind == PanelKind::Rename {
                 if let Some(i) = p.focus_row {
                     if let Some(e) = p.inputs.get_mut(i) {
                         e.insert(c);
@@ -5190,9 +5404,9 @@ impl App {
 
 /// Visible items on one page of a pane: grid cells in grid view, rows otherwise.
 fn visible_items_in(layout: &PaneLayout, view: ViewMode) -> usize {
-    if view == ViewMode::Grid {
+    if view.is_icons() {
         let body = Rect::new(layout.x0, layout.body_top, layout.x1, layout.body_bottom);
-        views::grid_layout(body).visible_cells
+        views::cell_layout(view, body).visible_cells
     } else {
         visible_rows_in(layout)
     }
@@ -5376,6 +5590,8 @@ impl App {
     fn apply_view_settings(&mut self) {
         let view = match self.settings.view {
             ViewSetting::Details => ViewMode::Details,
+            ViewSetting::List => ViewMode::List,
+            ViewSetting::Tiles => ViewMode::Tiles,
             ViewSetting::Grid => ViewMode::Grid,
             ViewSetting::Columns => ViewMode::Columns,
         };
@@ -5523,7 +5739,7 @@ impl App {
             let view = self.panes[pi].view;
             let mut icons: Vec<Option<Arc<IconImage>>> = Vec::new();
             if view != ViewMode::Columns && self.panes[pi].list.load == LoadState::Ready {
-                let large = view == ViewMode::Grid;
+                let large = view.is_icons();
                 let (start, count) = {
                     let p = &self.panes[pi];
                     let total = p.list.arena.len();
@@ -5680,6 +5896,7 @@ impl App {
             sort,
             arena: Some(RowArena::new()),
             password: None,
+            show_hidden: self.settings.show_hidden,
         };
         self.panes[pi].miller.push(MillerCol {
             folder: full,
@@ -5740,10 +5957,10 @@ impl App {
             return None;
         }
         let total = p.list.arena.len();
-        let pos = if p.view == ViewMode::Grid {
+        let pos = if p.view.is_icons() {
             let body = Rect::new(l.x0, l.body_top, l.x1, l.body_bottom);
-            let gl = views::grid_layout(body);
-            let slot = views::grid_cell_at(body, gl.cols, x, y)?;
+            let gl = views::cell_layout(p.view, body);
+            let slot = views::cell_at(p.view, body, gl.cols, x, y)?;
             p.list.top + slot
         } else {
             let row = ((y - l.body_top) / ROW_H).floor().max(0.0) as usize;
@@ -5852,6 +6069,19 @@ impl App {
                             }
                             self.invalidate();
                         }
+                        // CoreDir's own commands in the real menu (D-109); each
+                        // runs the same action as its fallback-menu id.
+                        shellglue::MENU_BATCH_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(16); }
+                        shellglue::MENU_COMPRESS_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(17); }
+                        shellglue::MENU_SHARE_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(18); }
+                        shellglue::MENU_OPENWITH_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(19); }
+                        shellglue::MENU_PIN_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(20); }
+                        shellglue::MENU_NEW_FOLDER_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(8); }
+                        shellglue::MENU_NEW_TXT_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(14); }
+                        shellglue::MENU_NEW_RTF_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(21); }
+                        shellglue::MENU_NEW_MD_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(22); }
+                        shellglue::MENU_NEW_BMP_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(23); }
+                        shellglue::MENU_NEW_ZIP_ID => { let _ = tx.send(MenuCmd::Destroy); self.execute_basic(24); }
                         _ => {
                             let _ = tx.send(MenuCmd::Invoke(cmd));
                         }
@@ -5905,6 +6135,16 @@ impl App {
             8 => {
                 let _ = self.new_folder(pi);
             }
+            16 => {
+                let mut wait = false;
+                self.open_rename_panel(&mut wait);
+            }
+            17 => {
+                self.compress_cmd(true);
+            }
+            18 => self.start_share(),
+            19 => self.open_with(),
+            20 => self.pin_current(None),
             9 => {
                 let _ = self.refresh(pi);
             }
@@ -5922,6 +6162,18 @@ impl App {
             14 => {
                 let pi = self.focused;
                 self.new_text_file(pi);
+            }
+            21 => {
+                self.new_item_cmd("rtf");
+            }
+            22 => {
+                self.new_item_cmd("md");
+            }
+            23 => {
+                self.new_item_cmd("bmp");
+            }
+            24 => {
+                self.new_item_cmd("zip");
             }
             15 => {
                 let mut wait = false;
@@ -5992,6 +6244,10 @@ impl App {
                 if let Some(v) = parse_view(value) {
                     self.set_view(self.focused, v);
                 }
+            }
+            "show_hidden" => {
+                let v = value == "on" || value == "true" || value == "1";
+                self.set_hidden(Some(v));
             }
             "index_skip_defaults" => {
                 self.settings.index_skip_defaults = value == "on" || value == "true" || value == "1";
@@ -6161,6 +6417,391 @@ impl App {
         }
     }
 
+
+    // ---- D-109: File Explorer gaps ---------------------------------------
+
+    /// Create a new item of `kind` in the focused folder (tools::NEW_KINDS).
+    fn new_item_cmd(&mut self, kind: &str) -> bool {
+        if self.block_in_archive(self.focused, "New") {
+            return false;
+        }
+        let pi = self.focused;
+        let Some(folder) = self.panes[pi].list.folder.clone() else { return false };
+        match tools::new_item(Path::new(&folder), kind) {
+            Ok(name) => {
+                self.rename_after_refresh = Some(name);
+                self.refresh(pi)
+            }
+            Err(e) => {
+                self.show_error(format!("The new item could not be created. {e}"));
+                false
+            }
+        }
+    }
+
+    /// Show or hide hidden and system items in every pane (Ctrl+H).
+    fn set_hidden(&mut self, want: Option<bool>) {
+        let new = want.unwrap_or(!self.settings.show_hidden);
+        self.settings.show_hidden = new;
+        self.save_settings();
+        for pi in 0..self.panes.len() {
+            if self.panes[pi].list.folder.is_some() && self.panes[pi].list.load != LoadState::Loading {
+                let _ = self.refresh(pi);
+            }
+        }
+        self.invalidate();
+    }
+
+    /// Selected rows of pane `pi` as (name, is directory), top to bottom.
+    fn selected_names(&self, pi: usize) -> Vec<(String, bool)> {
+        let p = &self.panes[pi];
+        let arena = &p.list.arena;
+        let mut rows: Vec<u32> = p.list.sel.clone();
+        rows.sort_unstable();
+        rows.into_iter()
+            .filter_map(|r| {
+                let r = r as usize;
+                if r >= arena.len() {
+                    return None;
+                }
+                Some((arena.name(r).to_string(), arena.meta(r).is_dir()))
+            })
+            .collect()
+    }
+
+    /// Apply a batch-rename pattern to the selection of the focused pane.
+    /// Returns true when the list is reloading.
+    /// Refresh every pane that shows `folder`; true when any reload started.
+    fn refresh_folder(&mut self, folder: &str) -> bool {
+        let want = folder.trim_end_matches(['\\', '/']);
+        let mut started = false;
+        for i in 0..self.panes.len() {
+            let same = self.panes[i].list.folder.as_deref().map_or(false, |f| f.trim_end_matches(['\\', '/']).eq_ignore_ascii_case(want));
+            if same {
+                started |= self.refresh(i);
+            }
+        }
+        started
+    }
+
+    fn batch_rename(&mut self, pattern: &str) -> bool {
+        if self.block_in_archive(self.focused, "Batch rename") {
+            return false;
+        }
+        let pi = self.focused;
+        let Some(folder) = self.panes[pi].list.folder.clone() else { return false };
+        let items = self.selected_names(pi);
+        if items.is_empty() {
+            self.show_error("Select the items to rename first.".into());
+            return false;
+        }
+        let plan = match tools::rename_plan(&items, pattern) {
+            Ok(p) => p,
+            Err(e) => {
+                self.show_error(format!("Batch rename: {e}"));
+                return false;
+            }
+        };
+        match tools::apply_rename_plan(Path::new(&folder), &plan) {
+            Ok(n) => {
+                self.notice = Some(format!("Renamed {n} item{}.", if n == 1 { "" } else { "s" }));
+                self.update_metrics();
+                let reload = self.refresh_folder(&folder);
+                let _ = pi;
+                self.invalidate();
+                reload
+            }
+            Err(e) => {
+                self.show_error(format!("Batch rename: {e}"));
+                false
+            }
+        }
+    }
+
+    /// Compress the selected items (or the whole folder) to a ZIP beside them.
+    fn compress_cmd(&mut self, selected: bool) -> bool {
+        if self.block_in_archive(self.focused, "Compress") || self.op_running {
+            return false;
+        }
+        let pi = self.focused;
+        let Some(folder) = self.panes[pi].list.folder.clone() else { return false };
+        let names: Vec<String> = if selected {
+            self.selected_names(pi).into_iter().map(|(n, _)| n).collect()
+        } else {
+            let a = &self.panes[pi].list.arena;
+            let folder_path = Path::new(&folder);
+            a.order()
+                .iter()
+                .map(|&r| a.name(r as usize).to_string())
+                .filter(|n| !tools::is_folder_archive(folder_path, n))
+                .collect()
+        };
+        if names.is_empty() {
+            self.show_error("Select at least one item to compress.".into());
+            return false;
+        }
+        let zip_name = tools::zip_name_for(Path::new(&folder), &names);
+        let dest = Path::new(&folder).join(&zip_name);
+        self.compress_notice = Some(zip_name.clone());
+        self.notice = Some(format!("Compressing to {zip_name}..."));
+        self.update_metrics();
+        let ok = self.start_op(OpJob::Compress { folder, sources: names, dest: dest.to_string_lossy().to_string() });
+        if !ok {
+            self.compress_notice = None;
+        }
+        ok
+    }
+
+    /// Open the Batch rename panel for the selection of the focused pane.
+    fn open_rename_panel(&mut self, _wait: &mut bool) {
+        let pi = self.focused;
+        let Some(folder) = self.panes[pi].list.folder.clone() else { return };
+        let items = self.selected_names(pi);
+        let mut panel = ui3::Panel::rename(&folder, &items);
+        if items.is_empty() {
+            panel.message = "Select the items to rename first.".into();
+        }
+        self.ui3.panel = Some(panel);
+        self.invalidate();
+    }
+
+    /// Share the selected files through the Windows Share sheet.
+    fn start_share(&mut self) {
+        let paths: Vec<String> = self.selected_paths(self.focused).into_iter().filter(|p| !p.is_empty() && Path::new(p).is_file()).collect();
+        if paths.is_empty() {
+            self.show_error("Select at least one file to share.".into());
+            return;
+        }
+        if !self.interactive {
+            self.notice = Some(format!("Share is ready for {} file(s).", paths.len()));
+            self.update_metrics();
+            self.invalidate();
+            return;
+        }
+        let tx = self.share_tx.clone();
+        let bits = self.hwnd.0 as isize;
+        let _ = std::thread::Builder::new().name("share".into()).spawn(move || {
+            let r = share::prepare(&paths);
+            let _ = tx.send(r);
+            post_msg(bits, WM_APP_SHARE, 0, 0);
+        });
+    }
+
+    fn on_share_msg(&mut self) {
+        let res = match self.share_rx.try_recv() {
+            Ok(r) => r,
+            Err(_) => return,
+        };
+        match res {
+            Ok(prep) => {
+                let title = self.panes[self.focused]
+                    .list
+                    .folder
+                    .as_deref()
+                    .and_then(|f| Path::new(f).file_name())
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("CoreDir")
+                    .to_string();
+                match share::show(self.hwnd, &prep, &format!("Shared from {title}")) {
+                    Ok(()) => self.notice = Some(format!("Sharing {} file{}.", prep.count, if prep.count == 1 { "" } else { "s" })),
+                    Err(e) => self.notice = Some(e),
+                }
+            }
+            Err(e) => self.notice = Some(format!("The share sheet could not open. {e}")),
+        }
+        self.update_metrics();
+        self.invalidate();
+    }
+
+    /// "Open with" dialog for the focused item.
+    fn open_with(&mut self) {
+        let target = self.menu_target();
+        if target.is_empty() {
+            return;
+        }
+        unsafe {
+            let verb = window::wide("openas");
+            let file = window::wide(&target);
+            let mut info = SHELLEXECUTEINFOW::default();
+            info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+            info.fMask = SEE_MASK_INVOKEIDLIST;
+            info.hwnd = self.hwnd;
+            info.lpVerb = PCWSTR(verb.as_ptr());
+            info.lpFile = PCWSTR(file.as_ptr());
+            info.nShow = SW_SHOWNORMAL.0;
+            if ShellExecuteExW(&mut info).is_err() {
+                self.notice = Some("The Open with dialog could not open.".into());
+                self.update_metrics();
+            }
+        }
+        self.invalidate();
+    }
+
+    fn pins_path(&self) -> PathBuf {
+        self.local_dir.join("pins.txt")
+    }
+
+    fn load_user_pins(&mut self) {
+        let mut pins: Vec<SidebarPin> = Vec::new();
+        if let Ok(text) = std::fs::read_to_string(self.pins_path()) {
+            for line in text.lines() {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let (label, path) = match line.split_once('\t') {
+                    Some((l, p)) => (l.to_string(), p.to_string()),
+                    None => {
+                        let p = line.to_string();
+                        let l = Path::new(&p).file_name().and_then(|n| n.to_str()).unwrap_or(&p).to_string();
+                        (l, p)
+                    }
+                };
+                if !path.is_empty() && !pins.iter().any(|p| p.path.eq_ignore_ascii_case(&path)) {
+                    pins.push(SidebarPin { label, path });
+                }
+            }
+        }
+        self.sidebar.user_pins = pins;
+    }
+
+    fn save_user_pins(&mut self) {
+        let _ = std::fs::create_dir_all(&self.local_dir);
+        let mut text = String::new();
+        for p in &self.sidebar.user_pins {
+            text.push_str(&p.label.replace(['\t', '\n', '\r'], " "));
+            text.push('\t');
+            text.push_str(&p.path.replace(['\n', '\r'], " "));
+            text.push('\n');
+        }
+        let path = self.pins_path();
+        let tmp = path.with_extension("txt.tmp");
+        if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, &path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+
+    /// Pin or unpin the focused folder in Quick Access (menu id 20).
+    fn pin_current(&mut self, want: Option<bool>) {
+        let Some(folder) = self.panes[self.focused].list.folder.clone() else { return };
+        let pinned = self.sidebar.is_user_pinned(&folder);
+        let add = want.unwrap_or(!pinned);
+        if add {
+            if pinned {
+                self.notice = Some("This folder is already pinned.".into());
+            } else {
+                let label = Path::new(&folder).file_name().and_then(|n| n.to_str()).filter(|s| !s.is_empty()).unwrap_or(&folder).to_string();
+                self.sidebar.user_pins.push(SidebarPin { label: label.clone(), path: folder.clone() });
+                self.save_user_pins();
+                self.notice = Some(format!("Pinned {label} to Quick Access."));
+            }
+        } else if pinned {
+            self.sidebar.user_pins.retain(|p| !p.path.eq_ignore_ascii_case(&folder));
+            self.save_user_pins();
+            self.notice = Some("Removed the pin from Quick Access.".into());
+        } else {
+            self.notice = Some("This folder is not a Quick Access pin that CoreDir added. Default pins stay.".into());
+        }
+        self.update_metrics();
+        self.invalidate();
+    }
+
+    /// Drag and drop in: copy dropped paths into `dest` (a taken name is
+    /// renamed, never overwritten).
+    fn drop_copy_to(&mut self, dest: &str, sources: &[String]) -> bool {
+        if self.op_running || sources.is_empty() {
+            return false;
+        }
+        if !Path::new(dest).is_dir() {
+            self.show_error(format!("Drop target folder not found: {dest}"));
+            return false;
+        }
+        if dest.starts_with("::") || dest.to_ascii_lowercase().starts_with("shell:") {
+            self.show_error("Items cannot be copied into this shell folder.".into());
+            return false;
+        }
+        let sources: Vec<String> = sources
+            .iter()
+            .filter(|s| {
+                let same_parent = Path::new(s).parent().map_or(false, |p| p.to_string_lossy().eq_ignore_ascii_case(dest));
+                !same_parent
+            })
+            .cloned()
+            .collect();
+        if sources.is_empty() {
+            self.notice = Some("The dropped items are already in this folder.".into());
+            self.update_metrics();
+            return false;
+        }
+        let ctl = self.new_ctl();
+        let opts = OpOptions { verify: self.settings.verify_copy, conflict: ConflictPolicy::Rename };
+        self.notice = Some(format!("Copying {} dropped item{}...", sources.len(), if sources.len() == 1 { "" } else { "s" }));
+        self.update_metrics();
+        self.start_op(OpJob::Copy { sources, dest: dest.to_string(), opts, journaled: true, ctl })
+    }
+
+    /// WM_DROPFILES: dropped paths go to the folder row under the pointer,
+    /// else to the pane under the pointer, else to the focused folder.
+    fn on_drop_files(&mut self, hdrop: HDROP) {
+        unsafe {
+            let count = DragQueryFileW(hdrop, 0xFFFF_FFFF, None);
+            let mut sources = Vec::new();
+            for i in 0..count {
+                let len = DragQueryFileW(hdrop, i, None) as usize;
+                if len == 0 {
+                    continue;
+                }
+                let mut buf = vec![0u16; len + 1];
+                let got = DragQueryFileW(hdrop, i, Some(&mut buf)) as usize;
+                sources.push(String::from_utf16_lossy(&buf[..got.min(len)]));
+            }
+            if sources.is_empty() {
+                return;
+            }
+            let mut pt = windows::Win32::Foundation::POINT::default();
+            let _ = DragQueryPoint(hdrop, &mut pt);
+            let scale = 96.0 / self.dpi;
+            let (x, y) = (pt.x as f32 * scale, pt.y as f32 * scale);
+            let mut dest: Option<String> = None;
+            if self.sidebar.visible && self.sidebar_rect.contains(x, y) {
+                if let Some(kind) = layout::sidebar_hit(&self.sidebar_rows, x, y) {
+                    dest = match kind {
+                        SidebarRowKind::Pin(i) => self.sidebar.all_pins().get(i).map(|p| p.path.clone()),
+                        SidebarRowKind::Cloud(i) => self.sidebar.cloud.get(i).map(|p| p.path.clone()),
+                        SidebarRowKind::NetworkShare(i) => self.sidebar.network.get(i).map(|p| p.path.clone()),
+                        SidebarRowKind::Drive(i) => self.sidebar.drives.get(i).map(|d| d.path.clone()),
+                        _ => None,
+                    };
+                }
+            }
+            if dest.is_none() {
+                if let Some(pi) = self.panes.iter().position(|p| p.rect.contains(x, y)) {
+                    let l = self.panes[pi].layout;
+                    if y >= l.body_top && y < l.body_bottom {
+                        if let Some(pos) = self.item_pos_at(pi, x, y) {
+                            if let Some(&row) = self.panes[pi].list.arena.order().get(pos) {
+                                if self.panes[pi].list.arena.meta(row as usize).is_dir() && self.panes[pi].search.results.is_none() {
+                                    let name = self.panes[pi].list.arena.name(row as usize).to_string();
+                                    dest = self.panes[pi].list.folder.as_ref().map(|f| Path::new(f).join(&name).to_string_lossy().to_string());
+                                }
+                            }
+                        }
+                    }
+                    if dest.is_none() {
+                        dest = self.panes[pi].list.folder.clone();
+                    }
+                }
+            }
+            let dest = dest.unwrap_or_else(|| self.panes[self.focused].list.folder.clone().unwrap_or_default());
+            if dest.is_empty() {
+                self.notice = Some("Open a folder to drop items into.".into());
+                self.update_metrics();
+                self.invalidate();
+                return;
+            }
+            self.drop_copy_to(&dest, &sources);
+        }
+    }
+
     fn show_properties(&mut self) {
         if self.block_in_archive(self.focused, "Properties") {
             return;
@@ -6212,6 +6853,7 @@ impl App {
 
     fn on_ops_msg(&mut self) {
         let mut any = false;
+        let mut compressed = false;
         loop {
             match self.ops_rx.try_recv() {
                 Ok(done) => {
@@ -6234,6 +6876,10 @@ impl App {
                         if let Some(e) = &o.error {
                             self.notice = Some(format!("The file action did not finish. {e}"));
                         }
+                        self.compress_notice = None;
+                    } else if let Some(name) = self.compress_notice.take() {
+                        compressed = true;
+                        self.notice = Some(format!("Created {name} ({} file{}).", self.op_files, if self.op_files == 1 { "" } else { "s" }));
                     }
                     any = true;
                 }
@@ -6243,7 +6889,7 @@ impl App {
         if any {
             self.recompute_journal();
             self.update_metrics();
-            if self.interactive {
+            if self.interactive || compressed {
                 for pi in 0..self.panes.len() {
                     if self.panes[pi].list.load == LoadState::Ready {
                         let _ = self.refresh(pi);
@@ -7130,7 +7776,7 @@ impl App {
             .map(|r| SidebarRowView {
                 rect: r.rect,
                 indent: r.indent,
-                header: matches!(r.kind, SidebarRowKind::HeaderQuickAccess | SidebarRowKind::VaultHeader),
+                header: matches!(r.kind, SidebarRowKind::HeaderQuickAccess | SidebarRowKind::HeaderCloud | SidebarRowKind::VaultHeader),
                 label: &r.label,
                 detail: &r.detail,
             })
@@ -7508,7 +8154,7 @@ impl App {
         }
         s.push_str(",\"folder\":");
         push_json_opt(&mut s, p.list.folder.as_deref());
-        let _ = write!(s, ",\"ms\":{:.2},\"sort\":\"{}\",\"desc\":{},\"folders_first\":{}", self.last_frame_ms, sort_name(p.list.sort.key), p.list.sort.descending, p.list.sort.folders_first);
+        let _ = write!(s, ",\"ms\":{:.2},\"sort\":\"{}\",\"desc\":{},\"folders_first\":{},\"view\":\"{}\",\"show_hidden\":{}", self.last_frame_ms, sort_name(p.list.sort.key), p.list.sort.descending, p.list.sort.folders_first, p.view.as_str(), self.settings.show_hidden);
         // Address bar / rename state of the focused pane.
         let (addr_editing, addr_text, addr_sel) = match &p.address {
             Some(a) => (true, Some(a.edit.text()), a.sel),
@@ -7533,6 +8179,10 @@ impl App {
         push_json_opt(&mut s, rename_text);
         s.push_str(",\"recent\":");
         push_json_list(&mut s, &self.recent.folders);
+        if let Some(names) = &self.drag_files {
+            s.push_str(",\"drag_files\":");
+            push_json_list(&mut s, names);
+        }
         // Sidebar rows as shown (kind, label, detail, target path).
         s.push_str(",\"sidebar_items\":[");
         for (i, r) in self.sidebar_rows.iter().enumerate() {
@@ -7541,10 +8191,13 @@ impl App {
             }
             let (kind, path) = match r.kind {
                 SidebarRowKind::HeaderQuickAccess => ("header", String::new()),
-                SidebarRowKind::Pin(pi) => ("pin", self.sidebar.pins.get(pi).map(|x| x.path.clone()).unwrap_or_default()),
+                SidebarRowKind::Pin(pi) => ("pin", self.sidebar.all_pins().get(pi).map(|x| x.path.clone()).unwrap_or_default()),
                 SidebarRowKind::ThisPc => ("this_pc", String::new()),
                 SidebarRowKind::Drive(di) => ("drive", self.sidebar.drives.get(di).map(|x| x.path.clone()).unwrap_or_default()),
+                SidebarRowKind::HeaderCloud => ("cloud_header", String::new()),
+                SidebarRowKind::Cloud(ci) => ("cloud", self.sidebar.cloud.get(ci).map(|x| x.path.clone()).unwrap_or_default()),
                 SidebarRowKind::Network => ("network", "shell:NetworkPlacesFolder".to_string()),
+                SidebarRowKind::NetworkShare(ni) => ("network_share", self.sidebar.network.get(ni).map(|x| x.path.clone()).unwrap_or_default()),
                 SidebarRowKind::RecycleBin => ("recycle_bin", "shell:RecycleBinFolder".to_string()),
                 SidebarRowKind::Updates => ("updates", String::new()),
                 SidebarRowKind::VaultHeader => ("vault_header", String::new()),
@@ -7698,6 +8351,10 @@ impl App {
         push_json_list(&mut s, &miller_folders);
         s.push_str(",\"clipboard\":");
         push_json_list(&mut s, &self.clipboard);
+        s.push_str(",\"notice\":");
+        push_json_opt(&mut s, self.notice.as_deref());
+        s.push_str(",\"panel\":");
+        s.push_str(&self.ui3.panel_json());
         // ---- Phase 2B search state ----
         let (search_active, search_error) = match &p.search.results {
             Some(_) => (true, p.search.error.clone()),
@@ -8335,6 +8992,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             LRESULT(0)
         }
+        WM_APP_SHARE => {
+            (*ptr).on_share_msg();
+            window::paint_now(hwnd);
+            LRESULT(0)
+        }
+        WM_DROPFILES => {
+            let hdrop = HDROP(wparam.0 as *mut core::ffi::c_void);
+            (*ptr).on_drop_files(hdrop);
+            DragFinish(hdrop);
+            run_shell_queue(ptr, hwnd);
+            (*ptr).finish_pending(|app| app.paint_now());
+            LRESULT(0)
+        }
         WM_APP_PREVIEW => {
             let (changed, replied) = (*ptr).on_preview_msg();
             if changed {
@@ -8665,6 +9335,9 @@ impl App {
                 self.ui3_request(P3Cmd::ContentStatus);
                 *wait = true;
             }
+            PanelKind::Rename => {
+                self.open_rename_panel(wait);
+            }
             PanelKind::Updates => {
                 // A downloaded installer from an earlier run is still ready.
                 if !self.ui3.update.loaded && self.ui3.update.status == "idle" {
@@ -8727,6 +9400,7 @@ impl App {
                 PanelKind::Vault => !self.ui3.vault.entries.is_empty(),
                 PanelKind::Content => false,
                 PanelKind::Updates => false,
+                PanelKind::Rename => false,
             };
             let row_idx = rects.first_row + i;
             if selectable && row_idx < view.rows.len() && !view.rows[row_idx].header {
@@ -8955,6 +9629,31 @@ impl App {
                 }
                 _ => self.ui3.close_panel(),
             },
+            PanelKind::Rename => match idx {
+                0 => {
+                    let (folder, items, pattern) = match self.ui3.panel.as_ref() {
+                        Some(p) => (
+                            p.rename_folder.clone(),
+                            p.rename_items.clone(),
+                            p.inputs.first().map(|e| e.text().to_string()).unwrap_or_default(),
+                        ),
+                        None => (String::new(), Vec::new(), String::new()),
+                    };
+                    match tools::rename_plan(&items, &pattern) {
+                        Ok(plan) => match tools::apply_rename_plan(Path::new(&folder), &plan) {
+                            Ok(n) => {
+                                self.notice = Some(format!("Renamed {n} item{}.", if n == 1 { "" } else { "s" }));
+                                self.update_metrics();
+                                self.ui3.close_panel();
+                                let _ = self.refresh_folder(&folder);
+                            }
+                            Err(e) => self.set_panel_message(&format!("Batch rename: {e}")),
+                        },
+                        Err(e) => self.set_panel_message(&format!("Batch rename: {e}")),
+                    }
+                }
+                _ => self.ui3.close_panel(),
+            },
             PanelKind::Updates => match idx {
                 0 => {
                     if self.ui3.update.busy {
@@ -9093,6 +9792,9 @@ impl App {
                     }
                     (Some(PanelKind::Versions), _) => {
                         let _ = self.panel_activate(if count > 0 { 0 } else { 2 });
+                    }
+                    (Some(PanelKind::Rename), _) => {
+                        let _ = self.panel_activate(0);
                     }
                     (Some(PanelKind::Vault), _) => {
                         if count > 0 {

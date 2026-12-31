@@ -20,13 +20,13 @@ use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::Controls::{IImageList, ILD_TRANSPARENT};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
-    SHFree, SHGetDesktopFolder, SHGetFileInfoW, SHGetImageList, SHParseDisplayName, CMF_NORMAL,
+    SHDoDragDrop, SHFree, SHGetDesktopFolder, SHGetFileInfoW, SHGetImageList, SHParseDisplayName, CMF_NORMAL,
     CMINVOKECOMMANDINFO, IContextMenu, SHGFI_SYSICONINDEX, SHGFI_USEFILEATTRIBUTES, SHFILEINFOW,
     SHIL_EXTRALARGE, SHIL_SMALL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyIcon, DestroyMenu, GetIconInfo, GetMenuItemCount,
-    PostMessageW, TrackPopupMenuEx, HICON, HMENU, ICONINFO, MF_SEPARATOR, MF_STRING, SW_SHOWNORMAL,
+    PostMessageW, TrackPopupMenuEx, HICON, HMENU, ICONINFO, MF_POPUP, MF_SEPARATOR, MF_STRING, SW_SHOWNORMAL,
     TPM_RETURNCMD, TPM_RIGHTBUTTON,
 };
 
@@ -34,6 +34,19 @@ use windows::Win32::UI::WindowsAndMessaging::{
 /// (above the shell handler range 1..=0x7FFF).
 pub const MENU_VERSIONS_ID: u32 = 0x8F01;
 pub const MENU_EXTRACT_ID: u32 = 0x8F02;
+// CoreDir's own commands added to the real shell menu (D-109); each maps to
+// the same action as the fallback menu id of the same name.
+pub const MENU_BATCH_ID: u32 = 0x8F03;
+pub const MENU_COMPRESS_ID: u32 = 0x8F04;
+pub const MENU_SHARE_ID: u32 = 0x8F05;
+pub const MENU_OPENWITH_ID: u32 = 0x8F06;
+pub const MENU_PIN_ID: u32 = 0x8F07;
+pub const MENU_NEW_FOLDER_ID: u32 = 0x8F08;
+pub const MENU_NEW_TXT_ID: u32 = 0x8F09;
+pub const MENU_NEW_RTF_ID: u32 = 0x8F0A;
+pub const MENU_NEW_MD_ID: u32 = 0x8F0B;
+pub const MENU_NEW_BMP_ID: u32 = 0x8F0C;
+pub const MENU_NEW_ZIP_ID: u32 = 0x8F0D;
 /// Command ids of the popup menu shown inside an archive folder.
 pub const ARCHIVE_MENU_EXTRACT_ALL: u32 = 1;
 pub const ARCHIVE_MENU_EXTRACT_SEL: u32 = 2;
@@ -325,6 +338,33 @@ unsafe fn build_real_menu(target: &str) -> Result<(IContextMenu, HMENU, u32), St
         let extract = wide0("Extract all...");
         let _ = AppendMenuW(hmenu, MF_STRING, MENU_EXTRACT_ID as usize, PCWSTR(extract.as_ptr()));
     }
+    let extra: &[(u32, &str)] = &[
+        (MENU_BATCH_ID, "Batch rename..."),
+        (MENU_COMPRESS_ID, "Compress to ZIP"),
+        (MENU_SHARE_ID, "Share"),
+        (MENU_OPENWITH_ID, "Open with..."),
+        (MENU_PIN_ID, "Pin / Unpin Quick Access"),
+    ];
+    for (id, text) in extra {
+        let w = wide0(text);
+        let _ = AppendMenuW(hmenu, MF_STRING, *id as usize, PCWSTR(w.as_ptr()));
+    }
+    if let Ok(newm) = CreatePopupMenu() {
+        let sub: &[(u32, &str)] = &[
+            (MENU_NEW_FOLDER_ID, "Folder"),
+            (MENU_NEW_TXT_ID, "Text Document"),
+            (MENU_NEW_RTF_ID, "Rich Text Document"),
+            (MENU_NEW_MD_ID, "Markdown Document"),
+            (MENU_NEW_BMP_ID, "Bitmap Image"),
+            (MENU_NEW_ZIP_ID, "ZIP Archive"),
+        ];
+        for (id, text) in sub {
+            let w = wide0(text);
+            let _ = AppendMenuW(newm, MF_STRING, *id as usize, PCWSTR(w.as_ptr()));
+        }
+        let label = wide0("New file");
+        let _ = AppendMenuW(hmenu, MF_POPUP, newm.0 as usize, PCWSTR(label.as_ptr()));
+    }
     let items = GetMenuItemCount(hmenu).max(0) as u32;
     Ok((cm, hmenu, items))
 }
@@ -447,31 +487,55 @@ pub fn track_popup(hwnd: HWND, hmenu: isize, x_px: i32, y_px: i32) -> u32 {
 /// Returns the chosen command id: 1 Open, 2 Open in new window, 3 Copy,
 /// 4 Cut, 5 Rename, 6 Recycle, 7 Properties, 8 New folder, 9 Refresh,
 /// 10 Versions..., 11 Open in Terminal, 12 Copy path, 13 Duplicate,
-/// 14 New text file, 15 Check for updates...
+/// 14 New text file, 15 Check for updates..., 16 Batch rename...,
+/// 17 Compress to ZIP, 18 Share, 19 Open with..., 20 Pin/Unpin Quick Access,
+/// 21 New rich text document, 22 New markdown document, 23 New bitmap image,
+/// 24 New ZIP archive.
 pub fn show_basic_menu(hwnd: HWND, x_px: i32, y_px: i32) -> u32 {
     unsafe {
         let Ok(hm) = CreatePopupMenu() else { return 0 };
-        let items: [(u32, &str); 15] = [
-            (1, "Open"),
-            (2, "Open in new window"),
-            (3, "Copy"),
-            (4, "Cut"),
-            (5, "Rename"),
-            (6, "Delete"),
-            (7, "Properties"),
-            (8, "New folder"),
-            (9, "Refresh"),
-            (10, "Versions..."),
-            (11, "Open in Terminal"),
-            (12, "Copy path"),
-            (13, "Duplicate"),
-            (14, "New text file"),
-            (15, "Check for updates..."),
-        ];
-        for (id, text) in items {
-            let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-            let _ = AppendMenuW(hm, MF_STRING, id as usize, PCWSTR(wide.as_ptr()));
+        let sep = |hm: HMENU| {
+            let _ = AppendMenuW(hm, MF_SEPARATOR, 0, PCWSTR::null());
+        };
+        let item = |hm: HMENU, id: u32, text: &str| {
+            let w = wide0(text);
+            let _ = AppendMenuW(hm, MF_STRING, id as usize, PCWSTR(w.as_ptr()));
+        };
+        item(hm, 1, "Open");
+        item(hm, 2, "Open in new window");
+        sep(hm);
+        item(hm, 3, "Copy");
+        item(hm, 4, "Cut");
+        item(hm, 5, "Rename");
+        item(hm, 16, "Batch rename...");
+        item(hm, 6, "Delete");
+        item(hm, 17, "Compress to ZIP");
+        sep(hm);
+        // New submenu with the item types File Explorer offers and more.
+        if let Ok(newm) = CreatePopupMenu() {
+            item(newm, 8, "Folder");
+            sep(newm);
+            item(newm, 14, "Text Document");
+            item(newm, 21, "Rich Text Document");
+            item(newm, 22, "Markdown Document");
+            item(newm, 23, "Bitmap Image");
+            item(newm, 24, "ZIP Archive");
+            let label = wide0("New");
+            let _ = AppendMenuW(hm, MF_POPUP, newm.0 as usize, PCWSTR(label.as_ptr()));
         }
+        sep(hm);
+        item(hm, 18, "Share");
+        item(hm, 19, "Open with...");
+        item(hm, 20, "Pin / Unpin Quick Access");
+        sep(hm);
+        item(hm, 7, "Properties");
+        item(hm, 10, "Versions...");
+        item(hm, 11, "Open in Terminal");
+        item(hm, 12, "Copy path");
+        item(hm, 13, "Duplicate");
+        item(hm, 9, "Refresh");
+        sep(hm);
+        item(hm, 15, "Check for updates...");
         let cmd = TrackPopupMenuEx(hm, TPM_RETURNCMD.0 | TPM_RIGHTBUTTON.0, x_px, y_px, hwnd, None).0 as u32;
         let _ = DestroyMenu(hm);
         cmd
@@ -761,4 +825,97 @@ mod tests {
         assert_eq!(parse_hotkey("Ctrl+Alt+Foo"), None);
         assert_eq!(parse_hotkey("Ctrl+Alt"), None);
     }
+}
+// ---------------------------------------------------------------------------
+// Drag and drop (D-109)
+// ---------------------------------------------------------------------------
+
+/// Minimal drop source: finishes on button release, cancels on Esc, and
+/// asks the shell for the standard drag cursor.
+#[windows::core::implement(windows::Win32::System::Ole::IDropSource)]
+struct DirDropSource;
+
+impl windows::Win32::System::Ole::IDropSource_Impl for DirDropSource_Impl {
+    fn QueryContinueDrag(&self, escape: windows::Win32::Foundation::BOOL, keys: windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS) -> windows::core::HRESULT {
+        use windows::Win32::Foundation::{DRAGDROP_S_CANCEL, DRAGDROP_S_DROP};
+        use windows::Win32::System::SystemServices::{MK_LBUTTON, MK_MBUTTON, MK_RBUTTON};
+        if escape.as_bool() {
+            return DRAGDROP_S_CANCEL;
+        }
+        if keys.0 & (MK_LBUTTON.0 | MK_RBUTTON.0 | MK_MBUTTON.0) == 0 {
+            return DRAGDROP_S_DROP;
+        }
+        windows::Win32::Foundation::S_OK
+    }
+    fn GiveFeedback(&self, _effect: windows::Win32::System::Ole::DROPEFFECT) -> windows::core::HRESULT {
+        windows::Win32::Foundation::DRAGDROP_S_USEDEFAULTCURSORS
+    }
+}
+
+/// Build the Windows shell data object for files/folders of one folder, so
+/// Explorer, other file managers and the desktop accept a drop from CoreDir.
+/// The object carries the standard CF_HDROP file list.
+pub fn drag_data_object(paths: &[String]) -> Result<windows::Win32::System::Com::IDataObject, String> {
+    use windows::Win32::System::Com::{CoInitializeEx, IDataObject, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+    use windows::Win32::UI::Shell::{ILFree, SHBindToParent, SHCreateDataObject, IShellFolder};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let Some(first) = paths.first() else { return Err("Nothing to drag".into()) };
+        let parent = std::path::Path::new(first).parent().ok_or_else(|| "The item has no parent folder".to_string())?.to_path_buf();
+        let pw = wide0(&parent.to_string_lossy());
+        let mut ppidl: *mut ITEMIDLIST = std::ptr::null_mut();
+        SHParseDisplayName(PCWSTR(pw.as_ptr()), None, &mut ppidl, 0, None).map_err(|e| format!("Could not read the folder: {e}"))?;
+        let mut fulls: Vec<*mut ITEMIDLIST> = Vec::new();
+        let mut children: Vec<*const ITEMIDLIST> = Vec::new();
+        let result = (|| -> Result<IDataObject, String> {
+            for p in paths {
+                let w = wide0(p);
+                let mut full: *mut ITEMIDLIST = std::ptr::null_mut();
+                SHParseDisplayName(PCWSTR(w.as_ptr()), None, &mut full, 0, None).map_err(|e| format!("{p}: {e}"))?;
+                fulls.push(full);
+                let mut child: *mut ITEMIDLIST = std::ptr::null_mut();
+                let _folder: IShellFolder = SHBindToParent(full, Some(&mut child)).map_err(|e| format!("{p}: {e}"))?;
+                children.push(child);
+            }
+            SHCreateDataObject(Some(ppidl), Some(&children), None::<&IDataObject>).map_err(|e| format!("Could not build the drag data: {e}"))
+        })();
+        for f in fulls {
+            ILFree(Some(f));
+        }
+        ILFree(Some(ppidl));
+        result
+    }
+}
+
+/// Read the CF_HDROP file list back from a shell data object.
+pub fn drag_file_list(data: &windows::Win32::System::Com::IDataObject) -> Result<Vec<String>, String> {
+    use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL};
+    use windows::Win32::System::Ole::{CF_HDROP, ReleaseStgMedium};
+    use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+    unsafe {
+        let fmt = FORMATETC { cfFormat: CF_HDROP.0, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };
+        let mut medium = data.GetData(&fmt).map_err(|e| format!("No file list in the drag data: {e}"))?;
+        let hdrop = HDROP(medium.u.hGlobal.0);
+        let count = DragQueryFileW(hdrop, 0xFFFF_FFFF, None);
+        let mut out = Vec::with_capacity(count as usize);
+        for i in 0..count {
+            let len = DragQueryFileW(hdrop, i, None) as usize;
+            let mut buf = vec![0u16; len + 1];
+            let got = DragQueryFileW(hdrop, i, Some(&mut buf)) as usize;
+            out.push(String::from_utf16_lossy(&buf[..got.min(len)]));
+        }
+        ReleaseStgMedium(&mut medium);
+        Ok(out)
+    }
+}
+
+/// Start an Explorer-style drag from CoreDir with copy semantics. Blocks
+/// until the user drops or cancels (the shell runs the drag loop). Must run
+/// on the window thread.
+pub fn start_drag(hwnd: HWND, paths: &[String]) -> Result<(), String> {
+    use windows::Win32::System::Ole::{DROPEFFECT_COPY, IDropSource};
+    let data = drag_data_object(paths)?;
+    let src: IDropSource = windows::core::ComObject::new(DirDropSource).into_interface();
+    unsafe { SHDoDragDrop(hwnd, &data, &src, DROPEFFECT_COPY).map(|_| ()).map_err(|e| format!("Drag failed: {e}")) }
 }

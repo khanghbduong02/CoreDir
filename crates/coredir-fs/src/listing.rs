@@ -62,6 +62,8 @@ pub struct ListRequest {
     pub arena: Option<RowArena>,
     /// Password for an encrypted archive folder (never stored on disk).
     pub password: Option<String>,
+    /// Include hidden and system entries (Ctrl+H in the app).
+    pub show_hidden: bool,
 }
 
 /// Result of one request, sent on the channel given to `ListPool::spawn`.
@@ -221,6 +223,7 @@ struct Job {
     sort_ms: f64,
     password: Option<String>,
     warning: Option<String>,
+    show_hidden: bool,
 }
 
 // `IO_STATUS_BLOCK` holds a union with a pointer and `HANDLE` is a raw pointer
@@ -250,6 +253,7 @@ impl Job {
             sort_ms: 0.0,
             password: req.password,
             warning: None,
+            show_hidden: req.show_hidden,
         }
     }
 
@@ -394,7 +398,7 @@ impl Job {
     }
 
     fn parse(&mut self, bytes: usize) {
-        let Job { arena, name_buf, buf, .. } = self;
+        let Job { arena, name_buf, buf, show_hidden, .. } = self;
         let arena = arena.as_mut().expect("arena available while reading");
         let base = buf.as_ptr() as *const u8;
         let mut off = 0usize;
@@ -420,6 +424,19 @@ impl Job {
                 // SAFETY: `utf16_to_utf8` always writes valid UTF-8.
                 let name = unsafe { std::str::from_utf8_unchecked(name_buf) };
                 let flags = flag_bits(h.file_attributes);
+                // Hidden and system items stay out of the list unless the
+                // user turned them on (the File Explorer default, D-109).
+                if !*show_hidden && flags & (FLAG_HIDDEN | FLAG_SYSTEM) != 0 {
+                    if h.next_entry_offset == 0 {
+                        break;
+                    }
+                    let next = h.next_entry_offset as usize;
+                    if next < ENTRY_HEADER || off + next > bytes {
+                        break;
+                    }
+                    off += next;
+                    continue;
+                }
                 let is_dir = flags & FLAG_DIR != 0;
                 let size = if is_dir { 0 } else { h.end_of_file.max(0) as u64 };
                 arena.push(name, size, h.last_write_time as u64, flags);
@@ -628,7 +645,7 @@ mod tests {
 
     fn open(pool: &ListPool, rx: &Receiver<ListDone>, gen: u64, dir: &TempDir, sort: SortSpec) -> ListDone {
         let folder = to_full_path_utf16(dir.0.to_str().unwrap());
-        pool.request(ListRequest { generation: gen, folder: Some(folder), sort, arena: None, password: None });
+        pool.request(ListRequest { generation: gen, folder: Some(folder), sort, arena: None, password: None, show_hidden: false });
         rx.recv_timeout(Duration::from_secs(5)).expect("list result")
     }
 
@@ -688,6 +705,7 @@ mod tests {
             sort: by_size_desc,
             arena: Some(first.arena),
             password: None,
+          show_hidden: false,
         });
         let second = rx.recv_timeout(Duration::from_secs(5)).expect("sort result");
         assert!(!second.opened);
@@ -701,6 +719,7 @@ mod tests {
             sort: SortSpec { key: SortKey::Name, descending: false, folders_first: false },
             arena: Some(second.arena),
             password: None,
+          show_hidden: false,
         });
         let third = rx.recv_timeout(Duration::from_secs(5)).expect("sort result");
         assert_eq!(names(&third.arena), ["a.txt", "b.txt", "c.txt", "dir"]);
@@ -717,7 +736,7 @@ mod tests {
         let missing = TempDir::new("missing");
         let gone = missing.0.join("does-not-exist");
         let folder = to_full_path_utf16(gone.to_str().unwrap());
-        pool.request(ListRequest { generation: 2, folder: Some(folder), sort: SortSpec::default(), arena: None, password: None });
+        pool.request(ListRequest { generation: 2, folder: Some(folder), sort: SortSpec::default(), arena: None, password: None, show_hidden: false });
         let err = rx.recv_timeout(Duration::from_secs(5)).expect("error result");
         assert_eq!(err.arena.len(), 0);
         assert!(err.error.as_deref().unwrap_or("").contains("not found"), "{:?}", err.error);
@@ -738,6 +757,7 @@ mod tests {
                 sort: SortSpec::default(),
                 arena: None,
                 password: None,
+                show_hidden: false,
             });
         }
         // Results may arrive for generations that finished before being
@@ -753,5 +773,25 @@ mod tests {
         assert_eq!(last.generation, 8);
         assert_eq!(last.arena.len(), 2000);
         assert_eq!(last.error, None);
+    }
+
+    #[test]
+    fn hidden_items_need_show_hidden() {
+        use windows::Win32::Storage::FileSystem::SetFileAttributesW;
+        let dir = TempDir::new("hidden");
+        std::fs::write(dir.0.join("plain.txt"), b"a").unwrap();
+        std::fs::write(dir.0.join("secret.txt"), b"b").unwrap();
+        let wide: Vec<u16> = dir.0.join("secret.txt").to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect();
+        assert!(unsafe { SetFileAttributesW(PCWSTR(wide.as_ptr()), FILE_ATTRIBUTE_HIDDEN) }.is_ok());
+        let (pool, rx) = pool();
+        let folder = to_full_path_utf16(dir.0.to_str().unwrap());
+        pool.request(ListRequest { generation: 1, folder: Some(folder.clone()), sort: SortSpec::default(), arena: None, password: None, show_hidden: false });
+        let hidden = rx.recv_timeout(Duration::from_secs(5)).expect("list result");
+        assert_eq!(names(&hidden.arena), ["plain.txt"]);
+        let arena = hidden.arena;
+        pool.request(ListRequest { generation: 2, folder: Some(folder), sort: SortSpec::default(), arena: None, password: None, show_hidden: true });
+        let shown = rx.recv_timeout(Duration::from_secs(5)).expect("list result");
+        assert_eq!(names(&shown.arena), ["plain.txt", "secret.txt"]);
+        drop(arena);
     }
 }

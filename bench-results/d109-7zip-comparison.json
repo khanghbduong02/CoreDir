@@ -1,0 +1,110 @@
+{
+  "dataset": {
+    "files": 200,
+    "bytes": 18440550
+  },
+  "sevenZip": {
+    "compress_mx1": {
+      "ms": [
+        959.5,
+        52.4,
+        55.5,
+        52.6,
+        52.3
+      ],
+      "median_ms": 52.6,
+      "size": 560662
+    },
+    "compress_mx5": {
+      "ms": [
+        65.5,
+        65,
+        65,
+        66.3,
+        65.1
+      ],
+      "median_ms": 65.1,
+      "size": 516282
+    },
+    "extract_same_zip": {
+      "ms": [
+        104.3,
+        112.3,
+        100.7,
+        102.1,
+        100.8
+      ],
+      "median_ms": 102.1,
+      "extracted_files": 200
+    }
+  },
+  "coreDir": {
+    "compress": {
+      "runs": [
+        {
+          "wall_ms": 53.8,
+          "op_ms": 45.09,
+          "files": 200,
+          "bytes": 18440550,
+          "notice": "Created data.zip (200 files)."
+        },
+        {
+          "wall_ms": 51.6,
+          "op_ms": 44.02,
+          "files": 200,
+          "bytes": 18440550,
+          "notice": "Created data.zip (200 files)."
+        },
+        {
+          "wall_ms": 63.9,
+          "op_ms": 33.79,
+          "files": 200,
+          "bytes": 18440550,
+          "notice": "Created data.zip (200 files)."
+        },
+        {
+          "wall_ms": 109,
+          "op_ms": 53.7,
+          "files": 200,
+          "bytes": 18440550,
+          "notice": "Created data.zip (200 files)."
+        },
+        {
+          "wall_ms": 109.6,
+          "op_ms": 52.09,
+          "files": 200,
+          "bytes": 18440550,
+          "notice": "Created data.zip (200 files)."
+        }
+      ],
+      "median_wall_ms": 63.9,
+      "median_op_ms": 45.09,
+      "size": 883327
+    },
+    "extract": {
+      "runs": [
+        {
+          "wall_ms": 187.4,
+          "notice": "Extracted 200 file(s) to C:\\Users\\sugar\\AppData\\Local\\Temp\\coredir-zipbench-xsP24e\\data\\data."
+        },
+        {
+          "wall_ms": 202.4,
+          "notice": "Extracted 200 file(s) to C:\\Users\\sugar\\AppData\\Local\\Temp\\coredir-zipbench-xsP24e\\data\\data (2)."
+        },
+        {
+          "wall_ms": 204.2,
+          "notice": "Extracted 200 file(s) to C:\\Users\\sugar\\AppData\\Local\\Temp\\coredir-zipbench-xsP24e\\data\\data (2)."
+        },
+        {
+          "wall_ms": 240.2,
+          "notice": "Extracted 200 file(s) to C:\\Users\\sugar\\AppData\\Local\\Temp\\coredir-zipbench-xsP24e\\data\\data (2)."
+        },
+        {
+          "wall_ms": 249.9,
+          "notice": "Extracted 200 file(s) to C:\\Users\\sugar\\AppData\\Local\\Temp\\coredir-zipbench-xsP24e\\data\\data (2)."
+        }
+      ],
+      "median_wall_ms": 204.2
+    }
+  }
+}

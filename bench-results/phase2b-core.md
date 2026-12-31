@@ -1,28 +1,28 @@
 # CoreDir Phase 2B benchmark results
 
-Generated 2026-12-31T09:58:05Z from `bench-results/phase2b-runs.csv`.
+Generated 2026-12-31T23:20:35Z from `bench-results/phase2b-runs.csv`.
 
 Test PC: Intel(R) Core(TM) i9-14900KF (24/32 threads), 32 GB RAM, Patriot P400L 2000GB + Micron_5400_MTFDDAV480TGA, Microsoft Windows 11 Home, 26300.10251 26H2, en-US
 
-First run: 2026-12-31T09:58:02Z. Rows in CSV: 65.
+First run: 2026-12-31T23:20:32Z. Rows in CSV: 65.
 
 Memory values follow the notes per metric: `private_ws_mb` is the private working set (Task Manager "Memory" column), sampled from outside the process. Median, min and max are over the runs of this CSV.
 
 | Target | Version | Scenario | Metric | Unit | Median | Min | Max | Runs | Target limit | Status | File Explorer | rustyfiles |
 |---|---|---|---|---|---:|---:|---:|---:|---|---|---|---|
-| coredir | coredir 0.1.0 | index-filter-5m | `entries` | entries | 5000000 | 5000000 | 5000000 | 5 | 5000000..5000000 entries | PASS | — | — |
-| coredir | coredir 0.1.0 | index-filter-5m | `filter_max_ms` | ms | 7.939 | 7.776 | 235.234 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | index-filter-5m | `filter_ms` | ms | 0.02 | 0.019 | 0.48 | 5 | 0..40 ms | PASS | — | — |
-| coredir | coredir 0.1.0 | index-filter-5m | `filter_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | index-filter-5m | `queries` | queries | 12 | 12 | 12 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | search-ui | `hits` | hits | 10000 | 10000 | 10000 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | search-ui | `private_ws_mb` | MB | 16.391 | 16.152 | 16.707 | 5 | 0..35 MB | PASS | — | — |
-| coredir | coredir 0.1.0 | search-ui | `rows` | rows | 10000 | 10000 | 10000 | 5 | 10000..10000 rows | PASS | — | — |
-| coredir | coredir 0.1.0 | search-ui | `search_ms` | ms | 11.47 | 11.33 | 12.36 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | search-ui | `search_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
-| coredir | coredir 0.1.0 | search-ui | `search_query_ms` | ms | 6.17 | 5.84 | 6.22 | 5 |  |  | — | — |
-| coredir | coredir 0.1.0 | search-ui | `type_ms` | ms | 52.74 | 51 | 195.73 | 5 | 0..100 ms | PASS | — | — |
-| coredir | coredir 0.1.0 | search-ui | `type_query_ms` | ms | 14.26 | 14.18 | 156.95 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-filter-5m | `entries` | entries | 5000000 | 5000000 | 5000000 | 5 | 5000000..5000000 entries | PASS | — | — |
+| coredir | coredir 0.2.0 | index-filter-5m | `filter_max_ms` | ms | 8.667 | 8.43 | 8.98 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | index-filter-5m | `filter_ms` | ms | 0.021 | 0.018 | 0.031 | 5 | 0..40 ms | PASS | — | — |
+| coredir | coredir 0.2.0 | index-filter-5m | `filter_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | index-filter-5m | `queries` | queries | 12 | 12 | 12 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | search-ui | `hits` | hits | 10000 | 10000 | 10000 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | search-ui | `private_ws_mb` | MB | 16.293 | 16.035 | 17.176 | 5 | 0..35 MB | PASS | — | — |
+| coredir | coredir 0.2.0 | search-ui | `rows` | rows | 10000 | 10000 | 10000 | 5 | 10000..10000 rows | PASS | — | — |
+| coredir | coredir 0.2.0 | search-ui | `search_ms` | ms | 10.91 | 10.76 | 11.31 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | search-ui | `search_ok` | bool | 1 | 1 | 1 | 5 | 1..1 bool | PASS | — | — |
+| coredir | coredir 0.2.0 | search-ui | `search_query_ms` | ms | 5.8 | 5.72 | 6.23 | 5 |  |  | — | — |
+| coredir | coredir 0.2.0 | search-ui | `type_ms` | ms | 50.56 | 47.17 | 54.71 | 5 | 0..100 ms | PASS | — | — |
+| coredir | coredir 0.2.0 | search-ui | `type_query_ms` | ms | 14.25 | 14.09 | 15.18 | 5 |  |  | — | — |
 
 Comparison columns: File Explorer and rustyfiles medians from saved baseline CSVs in `bench-results`: phase0-baseline.csv, phase1e-baseline-explorer.csv, phase1e-baseline-rustyfiles.csv, phase2d-baseline-explorer.csv. `—` = not a time or memory metric.
 

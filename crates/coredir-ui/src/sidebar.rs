@@ -23,6 +23,10 @@ pub struct SidebarDrive {
 pub struct SidebarData {
     pub pins: Vec<SidebarPin>,
     pub drives: Vec<SidebarDrive>,
+    /// Cloud sync folders found on this PC (OneDrive, Proton Drive, ...).
+    pub cloud: Vec<SidebarPin>,
+    /// Network shares found by Windows (mapped, remembered and discovered).
+    pub network: Vec<SidebarPin>,
 }
 
 /// One Delete Vault entry shown in the sidebar (Phase 3C UI).
@@ -39,7 +43,11 @@ pub struct SidebarVaultEntry {
 pub struct Sidebar {
     pub visible: bool,
     pub pins: Vec<SidebarPin>,
+    /// Pins the user added (stored in `pins.txt`); the defaults above stay.
+    pub user_pins: Vec<SidebarPin>,
     pub drives: Vec<SidebarDrive>,
+    pub cloud: Vec<SidebarPin>,
+    pub network: Vec<SidebarPin>,
     pub drives_open: bool,
     /// Delete Vault is on (`VAULT on`).
     pub vault_on: bool,
@@ -57,12 +65,41 @@ impl Default for Sidebar {
 
 impl Sidebar {
     pub fn new() -> Self {
-        Self { visible: true, pins: Vec::new(), drives: Vec::new(), drives_open: true, vault_on: false, vault_entries: Vec::new(), update_new: false }
+        Self {
+            visible: true,
+            pins: Vec::new(),
+            user_pins: Vec::new(),
+            drives: Vec::new(),
+            cloud: Vec::new(),
+            network: Vec::new(),
+            drives_open: true,
+            vault_on: false,
+            vault_entries: Vec::new(),
+            update_new: false,
+        }
     }
 
     pub fn apply(&mut self, data: SidebarData) {
         self.pins = data.pins;
         self.drives = data.drives;
+        self.cloud = data.cloud;
+        self.network = data.network;
+    }
+
+    /// Default pins followed by the user's pins (no path twice).
+    pub fn all_pins(&self) -> Vec<SidebarPin> {
+        let mut out = self.pins.clone();
+        for p in &self.user_pins {
+            if !p.path.is_empty() && !out.iter().any(|x| x.path.eq_ignore_ascii_case(&p.path)) {
+                out.push(p.clone());
+            }
+        }
+        out
+    }
+
+    /// True when `path` is one of the user's own pins.
+    pub fn is_user_pinned(&self, path: &str) -> bool {
+        self.user_pins.iter().any(|p| p.path.eq_ignore_ascii_case(path))
     }
 }
 
@@ -73,7 +110,14 @@ pub enum SidebarRowKind {
     Pin(usize),
     ThisPc,
     Drive(usize),
+    /// "Cloud" header shown when cloud folders exist.
+    HeaderCloud,
+    /// Cloud folder `i` in `Sidebar::cloud`.
+    Cloud(usize),
+    /// "Network": opens the Windows network places shell folder.
     Network,
+    /// Network share `i` in `Sidebar::network`.
+    NetworkShare(usize),
     RecycleBin,
     /// "Updates" / "Updates (new)"; a click opens the Updates panel.
     Updates,

@@ -1,10 +1,31 @@
 # Changelog
 
-All notable changes to CoreDir. The project is at version 0.1.0. A 1.0.0
+All notable changes to CoreDir. The project is at version 0.2.0. A 1.0.0
 release is not cut yet: there is no signed package and no clean-VM or 30-minute
 use test (see `docs/status.md`).
 
-## Unreleased (31 December 2026)
+## 0.2.0 — 31 December 2026 (D-109)
+
+### File Explorer gaps closed
+
+- Views: **List** and **Tiles** join Details, Grid and Miller columns; F6 cycles Details → List → Tiles → Grid → Columns → Details; saved in `settings.toml`. Tiles use a 200×72 cell with a 48 px icon.
+- Hidden items: Ctrl+H, helper `HIDDEN`, `SET show_hidden`. Hidden and system entries are skipped by the listing job unless the toggle is on.
+- New submenu with file types: folder, TXT, RTF, Markdown, bitmap and ZIP (`NEW <kind>`), duplicate names numbered.
+- Batch rename: `BATCHRENAME` and the Rename panel with a live old → new preview; tokens `{name}`, `{ext}`, `{n}`, `{n:03}`, `{date}`; two-phase rename with rollback and collision guard.
+- Compress to ZIP: `COMPRESS [sel|all]`, Deflate level 1, `.coredir-part` temp file renamed at the end, folders recursive, symlinks skipped, unique archive name. The app asks `zip` for the `deflate` feature only; the installer is below 8 MB.
+- Drag and drop: drag files out as a shell data object (OLE `IDropSource`/`SHCreateDataObject`/`SHDoDragDrop`, `CF_HDROP`); drop files in with `WM_DROPFILES` (copy, conflict rename, skip same folder). Helper `DROP`, `DRAGDATA`.
+- Share and Open with: WinRT Share sheet for files (`SHARE`), shell `openas` (`OPENWITH`).
+- Pins, cloud and network: Pin/Unpin the current folder (`PIN`/`UNPIN`, `<local>/pins.txt`); sidebar rows for OneDrive, Proton Drive, Google Drive and Dropbox folders, and for connected or remembered WNet shares.
+- Setup: update-mode `install` usage errors print to stderr and exit 1 without a modal message box (fixes a test hang on `--wait-pid abc`).
+- Tests: 311 pass, 0 failed, 1 ignored (`perf_probe`); new `apps/coredir/tests/tools.rs::file_explorer_gap_features` plus unit tests. UI items above were checked through helper commands and tests, not clicked in a visible window.
+
+### Release, comparison and plan
+
+- Version 0.2.0; installer `dist/CoreDirSetup-x64.exe` 7,430,485 B, SHA-256 `801adf74e6d841dddb7f81dcc7c1c5500819a2359a406de3d6f82b00f3c05f67`; `website/latest.json` updated; gates re-recorded (1D, 2A–2D, 3A–3D PASS).
+- `docs/competitors.md` and `bench-results/d109-7zip-comparison.json`: same-PC results against File Explorer, rustyfiles 1.3.4 and 7-Zip 26.02, plus Arke's public numbers with the different-PC caveat. CoreDir does not beat every competitor in every measurable aspect: 7-Zip makes smaller ZIPs and extracts small ZIPs faster, and Arke publishes a faster folder-to-Recycle-Bin path.
+- `coredir-build-plan.md` Phase 5 adds **5F — Built-in file converter, similar to Filee** (planned only, not built).
+
+## 0.1.0 — 31 December 2026 (D-107, D-108)
 
 ### Publish pass and in-app updater (D-108)
 

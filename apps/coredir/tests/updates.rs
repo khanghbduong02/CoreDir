@@ -157,7 +157,7 @@ fn updates_panel_checks_skips_downloads_and_reports_errors() {
     std::fs::write(work.join("CoreDirSetup-x64.exe"), &payload).unwrap();
     let good_sha = sha256_hex(&payload);
     let manifest_path = work.join("latest.json");
-    write_manifest(&manifest_path, "0.2.0", "CoreDirSetup-x64.exe", &good_sha, "Faster search\\nOpen in Terminal");
+    write_manifest(&manifest_path, "9.8.0", "CoreDirSetup-x64.exe", &good_sha, "Faster search\\nOpen in Terminal");
 
     let mut h = Helper::start(&local);
     let ready = h.recv("ready");
@@ -180,7 +180,7 @@ fn updates_panel_checks_skips_downloads_and_reports_errors() {
     assert_eq!(up["mode"].as_str(), Some("check"), "{up}");
     assert_eq!(up["ok"].as_bool(), Some(true), "{up}");
     assert_eq!(up["status"].as_str(), Some("available"), "{up}");
-    assert_eq!(up["version"].as_str(), Some("0.2.0"), "{up}");
+    assert_eq!(up["version"].as_str(), Some("9.8.0"), "{up}");
     assert_eq!(up["current"].as_str(), Some(CURRENT), "{up}");
     assert!(up["notes"].as_str().unwrap_or("").contains("Faster search"), "{up}");
 
@@ -193,21 +193,21 @@ fn updates_panel_checks_skips_downloads_and_reports_errors() {
     assert!(rows.iter().any(|r| r == "Latest version"), "{rows:?}");
     assert!(rows.iter().any(|r| r == "Release notes"), "{rows:?}");
     assert!(rows.iter().any(|r| r.contains("Faster search")), "{rows:?}");
-    assert_eq!(st["update"]["version"].as_str(), Some("0.2.0"), "{st}");
+    assert_eq!(st["update"]["version"].as_str(), Some("9.8.0"), "{st}");
     let sidebar = st["sidebar_items"].as_array().cloned().unwrap_or_default();
     assert!(
         sidebar.iter().any(|r| r["kind"] == "updates" && r["label"] == "Updates (new)"),
         "the sidebar row must show the new update: {sidebar:?}"
     );
     let msg = st["panel"]["message"].as_str().unwrap_or("");
-    assert!(msg.contains("0.2.0 is available") && msg.contains("Download and install"), "{msg:?}");
+    assert!(msg.contains("9.8.0 is available") && msg.contains("Download and install"), "{msg:?}");
 
     // Skip version: automatic checks stop offering it.
     let st = h.ui("PANELCLICK 2");
     assert_eq!(st["update"]["status"].as_str(), Some("skipped"), "{st}");
     assert!(st["panel"]["message"].as_str().unwrap_or("").contains("skipped"), "{st}");
     let state = std::fs::read_to_string(local.join("update-state.json")).unwrap();
-    assert!(state.contains("\"skipped_version\": \"0.2.0\""), "{state}");
+    assert!(state.contains("\"skipped_version\": \"9.8.0\""), "{state}");
 
     // Check now still shows a skipped version (only automatic checks hide it).
     h.send("PANELCLICK 0");
@@ -221,7 +221,7 @@ fn updates_panel_checks_skips_downloads_and_reports_errors() {
     assert_eq!(up["ok"].as_bool(), Some(true), "{up}");
     let path = PathBuf::from(up["path"].as_str().unwrap_or(""));
     assert_eq!(std::fs::read(&path).unwrap(), payload, "downloaded installer bytes");
-    assert_eq!(path.file_name().and_then(|n| n.to_str()), Some("CoreDirSetup-0.2.0.exe"));
+    assert_eq!(path.file_name().and_then(|n| n.to_str()), Some("CoreDirSetup-9.8.0.exe"));
     assert!(path.starts_with(local.join("updates")), "{path:?}");
 
     let st = h.status();
@@ -229,18 +229,18 @@ fn updates_panel_checks_skips_downloads_and_reports_errors() {
     let buttons = board_strings(&st["panel"], "buttons");
     assert_eq!(buttons[1], "Restart and update", "{buttons:?}");
     let state = std::fs::read_to_string(local.join("update-state.json")).unwrap();
-    assert!(state.contains("CoreDirSetup-0.2.0.exe"), "{state}");
+    assert!(state.contains("CoreDirSetup-9.8.0.exe"), "{state}");
 
     // Close the panel (button 3).
     let st = h.ui("PANELCLICK 3");
     assert!(st["panel"].is_null(), "Close must close the panel: {st}");
 
     // A manifest whose installer hash does not match is rejected.
-    write_manifest(&manifest_path, "0.3.0", "CoreDirSetup-x64.exe", &"00".repeat(32), "Bad hash");
+    write_manifest(&manifest_path, "9.9.0", "CoreDirSetup-x64.exe", &"00".repeat(32), "Bad hash");
     let up = h.p3("UPDATE download", "update");
     assert_eq!(up["ok"].as_bool(), Some(false), "{up}");
     assert!(up["error"].as_str().unwrap_or("").contains("SHA-256 mismatch"), "{up}");
-    assert!(!local.join("updates").join("CoreDirSetup-0.3.0.exe").exists(), "no bad installer is kept");
+    assert!(!local.join("updates").join("CoreDirSetup-9.9.0.exe").exists(), "no bad installer is kept");
 
     // The current version is up to date.
     write_manifest(&manifest_path, CURRENT, "CoreDirSetup-x64.exe", &good_sha, "Same version");

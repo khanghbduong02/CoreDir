@@ -358,7 +358,8 @@ pub fn sidebar_rows(rect: Rect, sb: &Sidebar) -> Vec<SidebarRow> {
         y += SIDEBAR_ROW_H;
     };
     add(10.0, SidebarRowKind::HeaderQuickAccess, "Quick Access".to_string(), String::new());
-    for (i, pin) in sb.pins.iter().enumerate() {
+    let pins = sb.all_pins();
+    for (i, pin) in pins.iter().enumerate() {
         add(16.0, SidebarRowKind::Pin(i), pin.label.clone(), String::new());
     }
     let arrow = if sb.drives_open { "\u{25BE}" } else { "\u{25B8}" };
@@ -368,7 +369,16 @@ pub fn sidebar_rows(rect: Rect, sb: &Sidebar) -> Vec<SidebarRow> {
             add(22.0, SidebarRowKind::Drive(i), d.label.clone(), d.free_text.clone());
         }
     }
+    if !sb.cloud.is_empty() {
+        add(10.0, SidebarRowKind::HeaderCloud, "Cloud".to_string(), String::new());
+        for (i, c) in sb.cloud.iter().enumerate() {
+            add(16.0, SidebarRowKind::Cloud(i), c.label.clone(), String::new());
+        }
+    }
     add(8.0, SidebarRowKind::Network, "Network".to_string(), String::new());
+    for (i, n) in sb.network.iter().enumerate() {
+        add(22.0, SidebarRowKind::NetworkShare(i), n.label.clone(), String::new());
+    }
     add(8.0, SidebarRowKind::RecycleBin, "Recycle Bin".to_string(), String::new());
     let updates_label = if sb.update_new { "Updates (new)" } else { "Updates" };
     add(8.0, SidebarRowKind::Updates, updates_label.to_string(), String::new());
@@ -585,6 +595,8 @@ mod tests {
                 SidebarDrive { label: "OS (C:)".into(), free_text: "100 GB free".into(), path: "C:\\".into() },
                 SidebarDrive { label: "Data (D:)".into(), free_text: "50 GB free".into(), path: "D:\\".into() },
             ],
+            cloud: Vec::new(),
+            network: Vec::new(),
         });
         let r = sidebar_rect(1600.0, 1000.0, 0.0);
         let rows = sidebar_rows(r, &sb);
