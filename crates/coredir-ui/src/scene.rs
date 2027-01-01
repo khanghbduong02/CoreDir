@@ -170,6 +170,8 @@ pub struct OverlayView<'a> {
     pub inputs: &'a [OverlayInputView<'a>],
     pub message: Option<&'a str>,
     pub footer: &'a str,
+    /// Progress bar fraction for the file operation dialog.
+    pub progress: Option<f32>,
 }
 
 #[derive(Default)]
@@ -586,6 +588,16 @@ impl Scene {
                 if let Some(msg) = ov.message {
                     let mr = Rect::new(r.l + 16.0, r.b - 112.0, (r.r - 16.0).max(r.l + 16.0), r.b - 88.0);
                     push_text(items, text, mr, Role::Text, Align::Left, msg);
+                }
+                if let Some(frac) = ov.progress {
+                    let bar = Rect::new(r.l + 16.0, r.b - 110.0, (r.r - 16.0).max(r.l + 16.0), r.b - 94.0);
+                    push_fill_rounded(items, bar, Role::Bg, 4.0);
+                    push_outline(items, bar, Role::Line);
+                    let frac = frac.clamp(0.0, 1.0);
+                    let fill = Rect::new(bar.l + 1.0, bar.t + 1.0, bar.l + 1.0 + ((bar.r - bar.l - 2.0) * frac).max(0.0), bar.b - 1.0);
+                    if fill.r > fill.l {
+                        push_fill_rounded(items, fill, Role::Accent, 3.0);
+                    }
                 }
                 if !ov.footer.is_empty() {
                     let fr = Rect::new(r.l + 16.0, r.b - 36.0, (r.r - 16.0).max(r.l + 16.0), r.b - 10.0);

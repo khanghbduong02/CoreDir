@@ -406,6 +406,11 @@ impl ListState {
             }
             LoadState::Sorting | LoadState::Ready => {}
         }
+        if self.load == LoadState::Sorting && self.arena.is_empty() {
+            // The worker owns the row list while it sorts; old row indexes are stale.
+            out.push_str("Sorting...");
+            return;
+        }
         let n = self.arena.len();
         fmt_thousands(n, out);
         out.push_str(if n == 1 { " item" } else { " items" });
@@ -419,6 +424,7 @@ impl ListState {
     pub fn selected_bytes(&self) -> u64 {
         self.sel
             .iter()
+            .filter(|&&r| (r as usize) < self.arena.len())
             .map(|&r| {
                 let m = self.arena.meta(r as usize);
                 if m.is_dir() {

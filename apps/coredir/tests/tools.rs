@@ -315,12 +315,19 @@ fn file_explorer_gap_features() {
     assert_eq!(st["op_ok"].as_bool(), Some(true), "{st}");
     assert_eq!(std::fs::read(drop_dest.join("a.txt")).unwrap(), b"A");
     assert_eq!(std::fs::read(drop_dest.join("b.txt")).unwrap(), b"B");
-    // Dropping a.txt again keeps both copies (the new one gets a new name).
+    // Dropping a.txt again opens the conflict dialog; Keep both makes a new name.
     let st = h.cmd(&format!("DROP {}|{}", drop_dest.display(), drop_src.join("a.txt").display()));
+    assert_eq!(st["panel"]["kind"].as_str(), Some("conflict"), "drop conflict dialog missing: {st}");
+    let buttons: Vec<String> = st["panel"]["buttons"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
+    assert_eq!(buttons, vec!["Replace", "Skip", "Keep both", "Cancel"], "{st}");
+    assert!(st["panel"]["rows"].as_array().map_or(false, |rows| rows.iter().any(|r| r.as_str() == Some("a.txt"))), "{st}");
+    let st = h.cmd("CONFLICT rename");
     assert_eq!(st["op_ok"].as_bool(), Some(true), "{st}");
+    assert!(st["panel"].is_null(), "panel should close after the operation: {st}");
     let count = std::fs::read_dir(&drop_dest).unwrap().filter_map(|e| e.ok()).count();
-    assert_eq!(count, 3, "conflict copy should be renamed, files: {:?}", std::fs::read_dir(&drop_dest).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name()).collect::<Vec<_>>());
+    assert_eq!(count, 3, "Keep both should add a renamed copy, files: {:?}", std::fs::read_dir(&drop_dest).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name()).collect::<Vec<_>>());
     assert_eq!(std::fs::read(drop_dest.join("a.txt")).unwrap(), b"A");
+    assert_eq!(std::fs::read(drop_dest.join("a (2).txt")).unwrap(), b"A");
     // Dropping into the same folder does nothing.
     let st = h.cmd(&format!("DROP {}|{}", drop_dest.display(), drop_dest.join("a.txt").display()));
     assert_eq!(st["op_running"].as_bool(), Some(false), "{st}");
@@ -366,6 +373,220 @@ fn file_explorer_gap_features() {
             assert!(sidebar_has(&st, "cloud", &p), "cloud row missing for {}", p.display());
         }
     }
+}
+
+#[test]
+fn replacement_conflict_settings_and_sidebar() {
+    let td = TempDir::new("replace");
+    let local = td.dir.clone();
+    let src = local.join("src");
+    let dest = local.join("dest");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::create_dir_all(&dest).unwrap();
+    std::fs::write(src.join("a.txt"), b"new-a").unwrap();
+    std::fs::write(dest.join("a.txt"), b"old-a").unwrap();
+    std::fs::write(src.join("b.txt"), b"bee").unwrap();
+    std::fs::write(src.join("c.txt"), b"new-c").unwrap();
+    std::fs::write(dest.join("c.txt"), b"old-c").unwrap();
+    let mut h = Helper::start(&local);
+    let ready = h.recv("ready");
+    assert_eq!(ready["event"].as_str(), Some("ready"), "{ready}");
+
+    // --- Copy conflict: Skip keeps the existing file ---
+    let st = h.open(&src);
+    assert_eq!(st["state"].as_str(), Some("ready"));
+    let st = h.cmd("SELECT a.txt");
+    assert_eq!(selected(&st), vec!["a.txt".to_string()]);
+    let _ = h.cmd("COPY");
+    let st = h.open(&dest);
+    assert_eq!(st["state"].as_str(), Some("ready"));
+    let st = h.cmd("PASTE");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("conflict"), "{st}");
+    let rows: Vec<String> = st["panel"]["rows"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+    assert!(rows.iter().any(|r| r == "a.txt"), "{rows:?}");
+    assert_eq!(st["op_running"].as_bool(), Some(false), "{st}");
+    // A conflict dialog is modal: other panels and a bare PANEL must not
+    // replace or close it while the choice is pending.
+    let st = h.cmd("PANEL settings");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("conflict"), "{st}");
+    let st = h.cmd("PANEL");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("conflict"), "{st}");
+    let st = h.cmd("STATUS");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("conflict"), "{st}");
+    let st = h.cmd("CONFLICT skip");
+    assert!(st["panel"].is_null(), "{st}");
+    assert_eq!(st["op_ok"].as_bool(), Some(true), "{st}");
+    assert_eq!(std::fs::read(dest.join("a.txt")).unwrap(), b"old-a", "Skip must keep the existing file");
+
+    // --- Copy conflict: Keep both renames the new copy ---
+    let st = h.cmd("PASTE");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("conflict"), "{st}");
+    let st = h.cmd("CONFLICT rename");
+    assert!(st["panel"].is_null(), "{st}");
+    assert_eq!(std::fs::read(dest.join("a (2).txt")).unwrap(), b"new-a");
+
+    // --- Copy conflict: Replace overwrites ---
+    std::fs::write(src.join("a.txt"), b"newer-a").unwrap();
+    let st = h.open(&src);
+    assert_eq!(st["state"].as_str(), Some("ready"));
+    let _ = h.cmd("SELECT a.txt");
+    let _ = h.cmd("COPY");
+    let _ = h.open(&dest);
+    let st = h.cmd("PASTE");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("conflict"), "{st}");
+    let st = h.cmd("CONFLICT replace");
+    assert!(st["panel"].is_null(), "{st}");
+    assert_eq!(std::fs::read(dest.join("a.txt")).unwrap(), b"newer-a", "Replace must overwrite the existing file");
+
+    // --- Copy conflict: Cancel leaves everything as it was ---
+    let _ = h.open(&src);
+    let _ = h.cmd("SELECT c.txt");
+    let _ = h.cmd("COPY");
+    let _ = h.open(&dest);
+    let st = h.cmd("PASTE");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("conflict"), "{st}");
+    let st = h.cmd("CONFLICT cancel");
+    assert!(st["panel"].is_null(), "{st}");
+    assert!(st["notice"].as_str().unwrap_or("").to_lowercase().contains("canceled"), "{st}");
+    assert_eq!(std::fs::read(dest.join("c.txt")).unwrap(), b"old-c");
+
+    // --- Cut and paste moves; pasting into the same folder is a no-op ---
+    let _ = h.open(&src);
+    let _ = h.cmd("SELECT b.txt");
+    let _ = h.cmd("CUT");
+    let _ = h.open(&dest);
+    let st = h.cmd("PASTE");
+    assert_eq!(st["op_ok"].as_bool(), Some(true), "{st}");
+    assert!(st["panel"].is_null(), "{st}");
+    assert!(!src.join("b.txt").exists(), "cut and paste must remove the source");
+    assert_eq!(std::fs::read(dest.join("b.txt")).unwrap(), b"bee");
+    let st = h.cmd_ready("REFRESH");
+    assert!(visible(&st).contains(&"b.txt".to_string()), "{st}");
+    let st = h.cmd("SELECT b.txt");
+    assert_eq!(selected(&st), vec!["b.txt".to_string()]);
+    let _ = h.cmd("CUT");
+    let st = h.cmd("PASTE");
+    assert!(st["notice"].as_str().unwrap_or("").contains("already in this folder"), "{st}");
+    assert!(dest.join("b.txt").exists());
+
+    // --- Settings panel: rows, buttons, persisted toggle ---
+    let st = h.cmd("PANEL settings");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("settings"), "{st}");
+    let rows: Vec<String> = st["panel"]["rows"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+    for want in ["Theme", "Default view", "Folders first", "Hidden and system items", "Verify copies", "Warm helper after close"] {
+        assert!(rows.iter().any(|r| r.starts_with(want)), "settings row {want} missing: {rows:?}");
+    }
+    let buttons: Vec<String> = st["panel"]["buttons"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+    assert_eq!(buttons, vec!["Theme", "Default view", "Folders first", "Hidden items", "Verify copies", "Warm helper", "Close"], "{st}");
+    let st = h.cmd("PANELCLICK 2");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("settings"), "{st}");
+    let toml = std::fs::read_to_string(local.join("profile").join("settings.toml")).unwrap_or_default();
+    assert!(toml.contains("folders_first = false"), "Folders first toggle was not saved: {toml:?}");
+    let st = h.cmd("PANELCLICK 2");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("settings"), "{st}");
+    let toml = std::fs::read_to_string(local.join("profile").join("settings.toml")).unwrap_or_default();
+    assert!(toml.contains("folders_first = true"), "{toml:?}");
+    let st = h.cmd("PANELCLICK 6");
+    assert!(st["panel"].is_null(), "Close should close Settings: {st}");
+
+    // --- Sidebar rows: Network, Map network drive and Settings ---
+    let st = h.status();
+    let items = st["sidebar_items"].as_array().cloned().unwrap_or_default();
+    for kind in ["network", "map_network", "settings"] {
+        assert!(items.iter().any(|r| r["kind"].as_str() == Some(kind)), "sidebar row {kind} missing: {items:?}");
+    }
+}
+
+#[test]
+fn compress_progress_pause_resume_cancel() {
+    let td = TempDir::new("zipslow");
+    let local = td.dir.clone();
+    let folder = local.join("work");
+    std::fs::create_dir_all(&folder).unwrap();
+    // Incompressible data so Deflate level 1 takes long enough to pause and cancel.
+    let mut buf = vec![0u8; 16 * 1024 * 1024];
+    let mut x = 0x9E37_79B9_7F4A_7C15u64;
+    for chunk in buf.chunks_mut(8) {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        let b = x.to_le_bytes();
+        chunk.copy_from_slice(&b[..chunk.len()]);
+    }
+    std::fs::write(folder.join("big.bin"), &buf).unwrap();
+    drop(buf);
+    let mut h = Helper::start(&local);
+    let ready = h.recv("ready");
+    assert_eq!(ready["event"].as_str(), Some("ready"), "{ready}");
+    let _ = h.open(&folder);
+    let st = h.cmd("SELECT big.bin");
+    assert_eq!(selected(&st), vec!["big.bin".to_string()]);
+
+    // Send COMPRESS without waiting for its pending status so pause, resume and
+    // cancel can be sent while the archive is still being written.
+    h.send("COMPRESS sel");
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let mut running = None;
+    while Instant::now() < deadline {
+        let st = h.cmd("STATUS");
+        if st["op_running"].as_bool() == Some(true) && st["panel"]["kind"].as_str() == Some("progress") {
+            running = Some(st);
+            break;
+        }
+        if st["op_running"].as_bool() != Some(true) && st["panel"].is_null() {
+            // The operation finished before it could be seen; retry with a short sleep is not possible.
+            panic!("compress finished before it could be paused: {st}");
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let st = running.expect("progress panel did not appear while compressing");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("progress"), "{st}");
+
+    let st = h.cmd("OPPAUSE");
+    let rows: Vec<String> = st["panel"]["rows"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+    assert!(rows.iter().any(|r| r == "Paused"), "pause must show Paused: {st}");
+
+    let st = h.cmd("OPRESUME");
+    let rows: Vec<String> = st["panel"]["rows"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+    assert!(rows.iter().any(|r| r == "Working..."), "resume must leave Paused: {st}");
+
+    let st = h.cmd("OPCANCEL");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("progress"), "{st}");
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let mut done = None;
+    while Instant::now() < deadline {
+        let st = h.cmd("STATUS");
+        if st["op_running"].as_bool() != Some(true) {
+            done = Some(st);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let st = done.expect("canceled compress did not finish");
+    assert!(st["panel"].is_null(), "{st}");
+    assert_eq!(st["op_canceled"].as_bool(), Some(true), "{st}");
+    assert!(!folder.join("big.zip").exists(), "canceled compress must not leave the final archive: {st}");
+    let parts: Vec<_> = std::fs::read_dir(&folder)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".coredir-part"))
+        .collect();
+    assert!(parts.is_empty(), "canceled compress left a partial archive");
 }
 
 fn crate_date() -> String {

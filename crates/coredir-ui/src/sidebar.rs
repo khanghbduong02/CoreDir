@@ -118,9 +118,13 @@ pub enum SidebarRowKind {
     Network,
     /// Network share `i` in `Sidebar::network`.
     NetworkShare(usize),
+    /// "Map network drive...": opens the Windows Map Network Drive dialog.
+    MapNetwork,
     RecycleBin,
     /// "Updates" / "Updates (new)"; a click opens the Updates panel.
     Updates,
+    /// "Settings": opens the Settings panel (Folder Options).
+    Settings,
     /// "Delete Vault (N)" / "Delete Vault (off)"; a click opens the vault panel.
     VaultHeader,
     /// Vault entry `i`; a click opens the vault panel on that entry.

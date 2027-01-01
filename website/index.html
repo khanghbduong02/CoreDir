@@ -38,13 +38,13 @@
     <section class="hero" id="top">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> Version <span data-update="version">0.2.0</span> · Windows 11 x64 · MIT License</p>
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> Version <span data-update="version">0.3.0</span> · Windows 11 x64 · MIT License</p>
           <h1>A fast, light file manager for <span class="grad">Windows 11</span>.</h1>
           <p class="lead">Native Rust. No Electron, no WebView. CoreDir lists folders with 100,000 files in milliseconds, searches millions of names as you type, previews almost anything, and keeps a safety net for the files you delete.</p>
           <div class="cta-row">
             <a class="btn btn-primary btn-lg" data-download href="https://github.com/khanghbduong02/CoreDir/releases/latest/download/CoreDirSetup-x64.exe">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span>Download for Windows<small data-update="size">7.07 MB</small></span>
+              <span>Download for Windows<small data-update="size">7.11 MB</small></span>
             </a>
             <a class="btn btn-ghost btn-lg" href="https://github.com/khanghbduong02/CoreDir">View source on GitHub</a>
           </div>
@@ -89,7 +89,7 @@
                 <div class="shot-row"><span class="fi fi-folder" aria-hidden="true"></span><span class="nm">Installers</span><span>&#8212;</span></div>
                 <div class="shot-row sel"><span class="fi fi-png" aria-hidden="true">PNG</span><span class="nm">screenshot-2026.png</span><span>1.2 MB</span></div>
                 <div class="shot-row"><span class="fi fi-pdf" aria-hidden="true">PDF</span><span class="nm">invoice-0142.pdf</span><span>184 KB</span></div>
-                <div class="shot-row"><span class="fi fi-zip" aria-hidden="true">ZIP</span><span class="nm">release-0.2.0.zip</span><span>6.7 MB</span></div>
+                <div class="shot-row"><span class="fi fi-zip" aria-hidden="true">ZIP</span><span class="nm">release-0.3.0.zip</span><span>6.7 MB</span></div>
                 <div class="shot-row"><span class="fi fi-txt" aria-hidden="true">TXT</span><span class="nm">notes.txt</span><span>3 KB</span></div>
                 <div class="shot-row"><span class="fi fi-vid" aria-hidden="true">MP4</span><span class="nm">demo-clip.mp4</span><span>14.8 MB</span></div>
                 <div class="shot-row"><span class="fi fi-folder" aria-hidden="true"></span><span class="nm">Archive</span><span>&#8212;</span></div>
@@ -204,19 +204,22 @@
           <article class="card">
             <span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
             <h3>Tools, themes and one-button updates</h3>
-            <p>Right-click opens the real Windows shell menu with CoreDir's own entries (New file: folder, TXT, RTF, Markdown, bitmap, ZIP; Batch rename with live preview; Compress to ZIP; Share; Open with; Pin/Unpin) plus Versions, Extract all, Open in Terminal, Copy path, Duplicate and Properties, with a built-in fallback if a shell extension hangs. Drag files in from other apps or out to them. Light, dark and system themes cross-fade smoothly. Press F12 for Updates: check now, download and install, or skip a version.</p>
+            <p>Right-click opens the real Windows shell menu with CoreDir's own entries (New file: folder, TXT, RTF, Markdown, bitmap, ZIP; Batch rename with live preview; Compress to ZIP; Share; Open with; Pin/Unpin) plus Versions, Extract all, Open in Terminal, Copy path, Duplicate and Properties, with a built-in fallback if a shell extension hangs. Drag files in from other apps or out to them; drop rules follow Explorer (Shift moves, Ctrl copies, otherwise move on the same drive). Light, dark and system themes cross-fade smoothly. Press Ctrl+, for the Settings panel, Alt+Enter for the Windows Properties dialog, F12 for Updates.</p>
           </article>
 
           <article class="card">
             <span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 17v-5m0-5v1"/></svg></span>
-            <h3>Explorer gaps closed in 0.2.0</h3>
-            <p>List and Tiles views, hidden items (Ctrl+H), a New submenu with file types, batch rename with a preview of old and new names, Compress to ZIP, drag and drop in and out, Windows Share (files), Open with, Quick Access pin/unpin, and cloud folders (OneDrive, Proton Drive, Google Drive, Dropbox) plus connected or remembered network shares in the sidebar. These are covered by helper-command tests; they were not clicked through in a visible window.</p>
+            <h3>File operation dialogs and settings in 0.3.0</h3>
+            <p>Copies, moves, Recycle Bin deletes, undo/redo and ZIP compression open a Progress panel with a percentage bar, Pause/Resume and Cancel (archive extraction keeps its own progress and cancel; backup jobs report in the Jobs panel). Name clashes open a conflict dialog: Replace, Skip, Keep both or Cancel. Ctrl+, or the sidebar Settings row opens a Settings panel (theme, default view, folders first, hidden items, verify copies, warm helper). Alt+Enter opens the Windows Properties dialog. Network in the sidebar scans network shares in the background on click and adds Map network drive. Closed in 0.2.0: List and Tiles views, hidden items (Ctrl+H), the New submenu, batch rename, Compress to ZIP, drag and drop, Share, Open with, pin/unpin, cloud folders and network shares. All of this is covered by helper-command tests; the new panels were not clicked through in a visible window.</p>
           </article>
         </div>
 
         <div class="also">
           <h3>Also in the box</h3>
           <ul class="chips">
+            <li>Progress panel with Pause/Resume/Cancel; conflict dialog (Replace, Skip, Keep both)</li>
+            <li>Settings panel (Ctrl+,); Alt+Enter Windows Properties</li>
+            <li>Network share scan and Map network drive in the sidebar</li>
             <li>List and Tiles views (F6 cycles all five)</li>
             <li>Hidden items toggle (Ctrl+H)</li>
             <li>New submenu: folder, TXT, RTF, Markdown, bitmap, ZIP</li>
@@ -225,7 +228,7 @@
             <li>Drag and drop in and out of the window</li>
             <li>Quick Access pin/unpin and drives in the sidebar</li>
             <li>OneDrive, Proton Drive, Google Drive and Dropbox folders in the sidebar</li>
-            <li>Connected or remembered network shares in the sidebar</li>
+            <li>Network share scan, connected shares and Map network drive</li>
             <li>Keyboard-first: Ctrl+T, Ctrl+L, Ctrl+F, F2, F4&#8211;F12, Ctrl+H</li>
             <li>Global hotkey and Quick Find hotkey (optional)</li>
             <li>Single-instance window with folder forwarding</li>
@@ -244,7 +247,7 @@
         <div class="section-head">
           <p class="kicker">Measured, not claimed</p>
           <h2>Numbers from the built-in benchmark tool</h2>
-          <p class="section-lead">Test PC: Intel Core i9-14900KF, 32 GB RAM, NVMe SSD, Windows 11, 125% display scaling, Defender real-time protection on. Medians of 5 runs on the 0.2.0 binaries (or the recorded binary named in each table). Every table, gate output and the benchmark tool itself are in <a href="https://github.com/khanghbduong02/CoreDir/tree/main/bench-results">bench-results</a> on GitHub.</p>
+          <p class="section-lead">Test PC: Intel Core i9-14900KF, 32 GB RAM, NVMe SSD, Windows 11, 125% display scaling, Defender real-time protection on. Medians of 5 runs on the 0.2.0 binaries or the recorded binary named in each table. The 0.3.0 binaries were not re-benchmarked; its changes are file-operation dialogs, Settings, network discovery and tests, not engine paths. Every table, gate output and the benchmark tool itself are in <a href="https://github.com/khanghbduong02/CoreDir/tree/main/bench-results">bench-results</a> on GitHub.</p>
         </div>
 
         <div class="table-wrap" role="region" aria-label="CoreDir benchmark results" tabindex="0">
@@ -358,7 +361,7 @@
             <p>It is the same <code>latest.json</code> that this site reads for the download button. The version, installer URL, SHA-256 and release notes live in one place.</p>
           </div>
           <pre aria-label="Example update manifest"><code>{
-  "version": "0.2.0",
+  "version": "0.3.0",
   "url": "https://github.com/khanghbduong02/CoreDir/releases/latest/download/CoreDirSetup-x64.exe",
   "sha256": "&lt;64 hex digits&gt;",
   "notes": "What changed in this version",
@@ -400,15 +403,15 @@
           <div class="download-main">
             <img src="assets/icon.png" width="72" height="72" alt="CoreDir logo" class="dl-logo">
             <div>
-              <h2>Get CoreDir <span data-update="version">0.2.0</span></h2>
+              <h2>Get CoreDir <span data-update="version">0.3.0</span></h2>
               <p class="section-lead small">For Windows 11 x64. Installs for the current user only.</p>
             </div>
             <a class="btn btn-primary btn-lg btn-block" data-download href="https://github.com/khanghbduong02/CoreDir/releases/latest/download/CoreDirSetup-x64.exe">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span>Download CoreDirSetup-x64.exe<small data-update="size">7.07 MB</small></span>
+              <span>Download CoreDirSetup-x64.exe<small data-update="size">7.11 MB</small></span>
             </a>
             <dl class="dl-meta">
-              <div><dt>Version</dt><dd data-update="version">0.2.0</dd></div>
+              <div><dt>Version</dt><dd data-update="version">0.3.0</dd></div>
               <div><dt>Released</dt><dd data-update="published">2026-12-31</dd></div>
               <div><dt>Size</dt><dd data-update="size">7.07 MB</dd></div>
               <div><dt>License</dt><dd>MIT</dd></div>
@@ -435,16 +438,17 @@
         <div class="section-head">
           <p class="kicker">Honest limits</p>
           <h2>What is not there yet</h2>
-          <p class="section-lead">CoreDir is a real, working app at version 0.2.0. It is also young. Here is what it does not do today, so you can decide before you download.</p>
+          <p class="section-lead">CoreDir is a real, working app at version 0.3.0. It is also young. Here is what it does not do today, so you can decide before you download.</p>
         </div>
         <ul class="limits">
           <li><strong>Windows 11 x64 only.</strong> An ARM64 build is not made yet.</li>
           <li><strong>Not code-signed yet.</strong> Windows SmartScreen may warn on first run.</li>
-          <li><strong>New in 0.2.0 and not clicked on screen.</strong> Drag and drop, the New submenu, batch rename, Compress to ZIP, Share, Open with, List/Tiles views, hidden items and Quick Access pin/unpin were checked through helper commands and tests, but not clicked through in a visible window.</li>
+          <li><strong>New in 0.2.0 and 0.3.0 and not clicked on screen.</strong> Drag and drop, the New submenu, batch rename, Compress to ZIP, Share, Open with, List/Tiles views, hidden items, pin/unpin, the Progress and conflict dialogs, the Settings panel, Alt+Enter Windows Properties, network scan and Map network drive were checked through helper commands and tests, but not clicked through in a visible window.</li>
+          <li><strong>Still not a complete File Explorer replacement.</strong> Recycle Bin, Control Panel and other shell namespaces still open in Windows Explorer; dragging files out copies only; there is no Home/Recent view, Group by, Libraries, or drive right-click format/partition tools; SMB credentials are asked by the Windows Map network drive dialog, not by the in-app address bar.</li>
           <li><strong>No built-in file converter yet.</strong> A Filee-style offline converter (300+ formats, optional FFmpeg and LibreOffice) is planned as Phase 5F in the build plan; no converter code exists yet.</li>
           <li><strong>ZIP creation is basic and not always faster.</strong> CoreDir writes ZIP only (Deflate level 1). 7-Zip 26.02 makes smaller archives, compresses faster with -mx1, and extracts a small ZIP faster in our test; File Explorer opens a cached 10,000-entry ZIP faster (2.75 ms vs 7.38 ms).</li>
           <li><strong>Some Arke features are not there.</strong> Tags, workspaces, staging, a photo view, an ARM64 build and Arke's fast folder-to-Recycle-Bin path are not built. Arke's public numbers are on a different PC and were not reproduced here; see docs/competitors.md.</li>
-          <li><strong>Network browsing is limited.</strong> The sidebar shows connected or remembered network shares and OneDrive, Proton Drive, Google Drive and Dropbox folders. There is no SMB password prompt and no full network tree.</li>
+          <li><strong>Network browsing is limited.</strong> The sidebar shows cloud folders (OneDrive, Proton Drive, Google Drive, Dropbox), connected or remembered shares, and scans network shares on click (Windows network discovery can be slow on a dead network; at most six rows). There is no full network tree; SMB credentials use the Windows Map network drive dialog.</li>
           <li><strong>Background work needs the window open.</strong> Watched-folder versions, vault cleanup and scheduled jobs run while the CoreDir window is open; they do not run when it is closed.</li>
           <li><strong>Big jobs are not proven yet.</strong> The job engine is tested on 192 MiB; 100 GB scale and VSS snapshots are not measured or built. Open files are skipped with a warning.</li>
           <li><strong>A few files stay out of reach.</strong> Content search skips encrypted and image-only PDFs; ReFS block cloning is not available (NTFS only).</li>

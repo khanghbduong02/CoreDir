@@ -20,6 +20,12 @@ pub enum PanelKind {
     Updates,
     /// Batch rename panel (D-109).
     Rename,
+    /// Settings window (Ctrl+, or the sidebar).
+    Settings,
+    /// File conflict dialog for copy, move and drop.
+    Conflict,
+    /// Running file operation dialog with Pause and Cancel.
+    Progress,
 }
 
 impl PanelKind {
@@ -31,6 +37,7 @@ impl PanelKind {
             "content" | "content-search" => Some(PanelKind::Content),
             "updates" | "update" => Some(PanelKind::Updates),
             "rename" | "batchrename" => Some(PanelKind::Rename),
+            "settings" | "options" => Some(PanelKind::Settings),
             _ => None,
         }
     }
@@ -43,6 +50,9 @@ impl PanelKind {
             PanelKind::Content => "content",
             PanelKind::Updates => "updates",
             PanelKind::Rename => "rename",
+            PanelKind::Settings => "settings",
+            PanelKind::Conflict => "conflict",
+            PanelKind::Progress => "progress",
         }
     }
 }
@@ -173,6 +183,21 @@ pub struct Panel {
     /// Batch rename: folder and selected (name, is directory) pairs.
     pub rename_folder: String,
     pub rename_items: Vec<(String, bool)>,
+    /// Settings panel: label and value rows filled by the app.
+    pub settings_rows: Vec<(String, String)>,
+    /// Conflict panel: names that already exist in the destination.
+    pub conflict_names: Vec<String>,
+    pub conflict_dest: String,
+    pub conflict_cut: bool,
+    /// Progress panel.
+    pub progress_title: String,
+    pub progress_current: String,
+    pub progress_files_done: u64,
+    pub progress_files_total: u64,
+    pub progress_bytes_done: u64,
+    pub progress_bytes_total: u64,
+    pub progress_paused: bool,
+    pub progress_canceling: bool,
 }
 
 impl Panel {
@@ -188,6 +213,18 @@ impl Panel {
             versions_path: String::new(),
             rename_folder: String::new(),
             rename_items: Vec::new(),
+            settings_rows: Vec::new(),
+            conflict_names: Vec::new(),
+            conflict_dest: String::new(),
+            conflict_cut: false,
+            progress_title: String::new(),
+            progress_current: String::new(),
+            progress_files_done: 0,
+            progress_files_total: 0,
+            progress_bytes_done: 0,
+            progress_bytes_total: 0,
+            progress_paused: false,
+            progress_canceling: false,
         }
     }
 
@@ -204,6 +241,18 @@ impl Panel {
             versions_path: String::new(),
             rename_folder: folder.to_string(),
             rename_items: items.to_vec(),
+            settings_rows: Vec::new(),
+            conflict_names: Vec::new(),
+            conflict_dest: String::new(),
+            conflict_cut: false,
+            progress_title: String::new(),
+            progress_current: String::new(),
+            progress_files_done: 0,
+            progress_files_total: 0,
+            progress_bytes_done: 0,
+            progress_bytes_total: 0,
+            progress_paused: false,
+            progress_canceling: false,
         }
     }
 
@@ -219,6 +268,18 @@ impl Panel {
             versions_path: String::new(),
             rename_folder: String::new(),
             rename_items: Vec::new(),
+            settings_rows: Vec::new(),
+            conflict_names: Vec::new(),
+            conflict_dest: String::new(),
+            conflict_cut: false,
+            progress_title: String::new(),
+            progress_current: String::new(),
+            progress_files_done: 0,
+            progress_files_total: 0,
+            progress_bytes_done: 0,
+            progress_bytes_total: 0,
+            progress_paused: false,
+            progress_canceling: false,
         }
     }
 }
@@ -263,6 +324,8 @@ pub struct PanelView {
     pub inputs: Vec<PanelInput>,
     pub message: Option<String>,
     pub footer: String,
+    /// Progress bar fraction (0.0 - 1.0) for the file operation panel.
+    pub progress: Option<f32>,
 }
 
 pub struct PanelRow {
@@ -946,6 +1009,7 @@ impl Ui3 {
                         .collect()
                 };
                 Some(PanelView {
+                    progress: None,
                     kind: PanelKind::Versions,
                     title,
                     subtitle: path.clone(),
@@ -988,6 +1052,7 @@ impl Ui3 {
                     })
                     .collect();
                 Some(PanelView {
+                    progress: None,
                     kind: PanelKind::Jobs,
                     title: "Jobs".into(),
                     subtitle: "Mirror, two-way sync and backup jobs · schedule times are UTC".into(),
@@ -1032,6 +1097,7 @@ impl Ui3 {
                     "Loading...".into()
                 };
                 Some(PanelView {
+                    progress: None,
                     kind: PanelKind::Vault,
                     title: "Delete Vault".into(),
                     subtitle,
@@ -1083,6 +1149,7 @@ impl Ui3 {
                     rows.push(PanelRow { label: "Loading content index status...".into(), detail: String::new(), selected: false, header: true });
                 }
                 Some(PanelView {
+                    progress: None,
                     kind: PanelKind::Content,
                     title: "Content search".into(),
                     subtitle: "Search inside documents with content:<words> in the search box".into(),
@@ -1120,6 +1187,7 @@ impl Ui3 {
                     }
                 }
                 Some(PanelView {
+                    progress: None,
                     kind: PanelKind::Rename,
                     title: "Batch rename".into(),
                     subtitle: format!("{} item(s) in {}", p.rename_items.len(), base_name(&p.rename_folder)),
@@ -1131,6 +1199,107 @@ impl Ui3 {
                     inputs: vec![PanelInput { label: "Pattern".into(), text: pattern, focused: true }],
                     message: if p.message.is_empty() { None } else { Some(p.message.clone()) },
                     footer: "Tokens: {name} {ext} {n} {n:03} {date} · Enter: rename · Esc: close".into(),
+                })
+            }
+            PanelKind::Settings => {
+                let rows: Vec<PanelRow> = if p.settings_rows.is_empty() {
+                    vec![PanelRow { label: "Loading settings...".into(), detail: String::new(), selected: false, header: true }]
+                } else {
+                    p.settings_rows
+                        .iter()
+                        .map(|(label, detail)| PanelRow { label: label.clone(), detail: detail.clone(), selected: false, header: false })
+                        .collect()
+                };
+                Some(PanelView {
+                    progress: None,
+                    kind: PanelKind::Settings,
+                    title: "Settings".into(),
+                    subtitle: "Folder options, view and file actions · changes are saved at once".into(),
+                    rows,
+                    buttons: vec![
+                        PanelButton { label: "Theme".into(), primary: false },
+                        PanelButton { label: "Default view".into(), primary: false },
+                        PanelButton { label: "Folders first".into(), primary: false },
+                        PanelButton { label: "Hidden items".into(), primary: false },
+                        PanelButton { label: "Verify copies".into(), primary: false },
+                        PanelButton { label: "Warm helper".into(), primary: false },
+                        PanelButton { label: "Close".into(), primary: false },
+                    ],
+                    inputs: Vec::new(),
+                    message: if p.message.is_empty() { None } else { Some(p.message.clone()) },
+                    footer: "Ctrl+, Settings · each button changes and saves one setting · Esc: close".into(),
+                })
+            }
+            PanelKind::Conflict => {
+                let rows: Vec<PanelRow> = p
+                    .conflict_names
+                    .iter()
+                    .take(14)
+                    .map(|n| PanelRow { label: n.clone(), detail: "already exists".into(), selected: false, header: false })
+                    .collect();
+                Some(PanelView {
+                    progress: None,
+                    kind: PanelKind::Conflict,
+                    title: "File conflict".into(),
+                    subtitle: format!("{} item(s) already exist in {}", p.conflict_names.len(), p.conflict_dest),
+                    rows,
+                    buttons: vec![
+                        PanelButton { label: "Replace".into(), primary: false },
+                        PanelButton { label: "Skip".into(), primary: true },
+                        PanelButton { label: "Keep both".into(), primary: false },
+                        PanelButton { label: "Cancel".into(), primary: false },
+                    ],
+                    inputs: Vec::new(),
+                    message: if p.message.is_empty() {
+                        Some("Choose what to do with the existing item(s).".into())
+                    } else {
+                        Some(p.message.clone())
+                    },
+                    footer: "Replace: overwrite the existing item · Skip: keep it and skip this source · Keep both: give the new copy a new name · Esc: cancel".into(),
+                })
+            }
+            PanelKind::Progress => {
+                let frac = if p.progress_bytes_total > 0 {
+                    p.progress_bytes_done as f32 / p.progress_bytes_total as f32
+                } else if p.progress_files_total > 0 {
+                    p.progress_files_done as f32 / p.progress_files_total as f32
+                } else {
+                    0.0
+                };
+                let frac = frac.clamp(0.0, 1.0);
+                let current = if p.progress_current.is_empty() {
+                    if p.progress_canceling { "Canceling...".to_string() } else { "Preparing...".to_string() }
+                } else {
+                    p.progress_current.clone()
+                };
+                let rows = vec![
+                    PanelRow { label: current, detail: String::new(), selected: false, header: false },
+                    PanelRow {
+                        label: format!("{} of {} files", p.progress_files_done, p.progress_files_total),
+                        detail: format!("{} of {}", size_text(p.progress_bytes_done), size_text(p.progress_bytes_total)),
+                        selected: false,
+                        header: false,
+                    },
+                    PanelRow {
+                        label: if p.progress_paused { "Paused".into() } else { "Working...".into() },
+                        detail: format!("{:.0}%", frac * 100.0),
+                        selected: false,
+                        header: false,
+                    },
+                ];
+                Some(PanelView {
+                    progress: Some(frac),
+                    kind: PanelKind::Progress,
+                    title: "File operation".into(),
+                    subtitle: if p.progress_title.is_empty() { "Working on the selected items".into() } else { p.progress_title.clone() },
+                    rows,
+                    buttons: vec![
+                        PanelButton { label: if p.progress_paused { "Resume".into() } else { "Pause".into() }, primary: false },
+                        PanelButton { label: "Cancel".into(), primary: false },
+                    ],
+                    inputs: Vec::new(),
+                    message: None,
+                    footer: "Pause stops at the next file · Cancel stops after the current file · the window stays open".into(),
                 })
             }
             PanelKind::Updates => {
@@ -1165,6 +1334,7 @@ impl Ui3 {
                     _ => "Check for updates",
                 };
                 Some(PanelView {
+                    progress: None,
                     kind: PanelKind::Updates,
                     title: "Updates".into(),
                     subtitle: format!("CoreDir {} · automatic check once a day · updates come from GitHub Releases", u.current),
@@ -1242,6 +1412,7 @@ pub fn overlay_view<'a>(
         inputs,
         message: view.message.as_deref(),
         footer: &view.footer,
+        progress: view.progress,
     }
 }
 
@@ -1465,4 +1636,60 @@ mod tests {
         assert_eq!(ui.update.version, "0.2.0");
         assert_eq!(ui.update.error.as_deref(), Some("offline"));
     }
+    #[test]
+    fn settings_conflict_and_progress_views() {
+        assert_eq!(PanelKind::parse("settings"), Some(PanelKind::Settings));
+        assert_eq!(PanelKind::parse("options"), Some(PanelKind::Settings));
+        assert_eq!(PanelKind::parse("conflict"), None);
+
+        let mut ui = Ui3::new();
+        let mut p = Panel::new(PanelKind::Settings);
+        p.settings_rows = vec![("Theme".into(), "System (follows Windows)".into()), ("Folders first".into(), "On".into())];
+        ui.panel = Some(p);
+        let v = ui.build_view().expect("settings view");
+        assert_eq!(v.kind, PanelKind::Settings);
+        assert_eq!(v.rows.len(), 2);
+        assert_eq!(v.rows[0].detail, "System (follows Windows)");
+        assert_eq!(v.buttons.len(), 7);
+        assert!(v.buttons.iter().any(|b| b.label == "Close"));
+        assert!(v.progress.is_none());
+
+        // File conflict dialog: names, safe default button and 4 choices.
+        let mut p = Panel::new(PanelKind::Conflict);
+        p.conflict_names = vec!["a.txt".into(), "b.txt".into()];
+        p.conflict_dest = "D:\\dest".into();
+        ui.panel = Some(p);
+        let v = ui.build_view().expect("conflict view");
+        assert_eq!(v.kind, PanelKind::Conflict);
+        assert_eq!(v.rows.len(), 2);
+        assert!(v.rows[0].detail.contains("already exists"));
+        let labels: Vec<&str> = v.buttons.iter().map(|b| b.label.as_str()).collect();
+        assert_eq!(labels, vec!["Replace", "Skip", "Keep both", "Cancel"]);
+        assert!(v.buttons[1].primary, "Skip is the safe default");
+
+        // Progress dialog: percent, current file, counts, Pause/Resume.
+        let mut p = Panel::new(PanelKind::Progress);
+        p.progress_title = "Copying 2 items".into();
+        p.progress_current = "D:\\data\\big.bin".into();
+        p.progress_files_done = 1;
+        p.progress_files_total = 4;
+        p.progress_bytes_done = 512;
+        p.progress_bytes_total = 1024;
+        ui.panel = Some(p);
+        let v = ui.build_view().expect("progress view");
+        assert_eq!(v.kind, PanelKind::Progress);
+        assert_eq!(v.progress, Some(0.5));
+        assert_eq!(v.buttons[0].label, "Pause");
+        assert_eq!(v.buttons[1].label, "Cancel");
+        assert!(v.rows.iter().any(|r| r.label == "D:\\data\\big.bin"));
+        assert!(v.rows.iter().any(|r| r.label == "1 of 4 files"));
+        assert!(v.rows.iter().any(|r| r.detail.contains("512 B")));
+        assert!(v.rows.iter().any(|r| r.detail == "50%"));
+        if let Some(panel) = ui.panel.as_mut() {
+            panel.progress_paused = true;
+                    }
+        let v = ui.build_view().expect("paused progress view");
+        assert_eq!(v.buttons[0].label, "Resume");
+    }
+
 }

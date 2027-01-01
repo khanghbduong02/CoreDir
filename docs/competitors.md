@@ -1,12 +1,12 @@
-# CoreDir 0.2.0 — competitor comparison (31 December 2026, D-109)
+# CoreDir 0.3.0 — competitor comparison (31 December 2026, D-110)
 
-What this file is: an honest comparison of CoreDir 0.2.0 with the file tools found on this PC and with the public numbers of **Arke** and **Filee**. Rules used here:
+What this file is: an honest comparison of CoreDir 0.3.0 with the file tools found on this PC and with the public numbers of **Arke** and **Filee**. Rules used here:
 
-- Measured numbers come from saved same-PC baseline CSVs in `bench-results/`, the D-109 gate re-record, or the 7-Zip run recorded in `bench-results/d109-7zip-comparison.json`.
+- Measured numbers come from saved same-PC baseline CSVs in `bench-results/`, the D-109 gate re-record, or the 7-Zip run recorded in `bench-results/d109-7zip-comparison.json`. CoreDir 0.3.0 (D-110) was tested with the workspace test suite but was **not re-benchmarked**; all CoreDir timings below are the 0.2.0 binary record.
 - Arke, Filee, Files and rustyfiles are **not installed on this PC now** (rustyfiles has saved baseline CSVs from an earlier installed copy). Arke and Filee numbers below are the developers' own published numbers on different PCs. Different PCs are not apples-to-apples; no win is claimed for a task that was not measured on the same PC.
 - The request was to "beat all of them in all measurable aspects". **That is not achieved and is not claimed.** Section 4 lists where CoreDir is behind or unmeasured.
 
-Test PC for everything marked "this PC": Intel Core i9-14900KF (24/32 threads), 32 GB RAM, Patriot P400L 2000GB + Micron 5400 480GB SSDs, Windows 11 Home 26300.10251 26H2, Defender real-time protection ON. CoreDir 0.2.0 release binary. Medians of 5 runs unless noted.
+Test PC for everything marked "this PC": Intel Core i9-14900KF (24/32 threads), 32 GB RAM, Patriot P400L 2000GB + Micron 5400 480GB SSDs, Windows 11 Home 26300.10251 26H2, Defender real-time protection ON. CoreDir 0.2.0 release binary for the timings. Medians of 5 runs unless noted.
 
 ## 1. Same PC: CoreDir 0.2.0 vs File Explorer, rustyfiles 1.3.4 and 7-Zip 26.02
 
@@ -70,9 +70,13 @@ What this means against CoreDir:
 
 "public" = vendor/developer claim, not tested here. "—" = not offered or not documented. "not checked" = no data.
 
-| Capability | CoreDir 0.2.0 | File Explorer | Arke 0.14 (public) | rustyfiles 1.3.4 | 7-Zip 26.02 | Filee (reference) |
+| Capability | CoreDir 0.3.0 | File Explorer | Arke 0.14 (public) | rustyfiles 1.3.4 | 7-Zip 26.02 | Filee (reference) |
 |---|---|---|---|---|---|---|
-| Fast local copy / delete / undo | measured; faster than Explorer and rustyfiles (1E) | baseline | public; folder recycle 0.1 s | measured slower than CoreDir | — | — |
+| Fast local copy / delete / undo | measured; faster than Explorer and rustyfiles (1E). 0.3.0 adds a Progress panel (percentage bar, Pause/Resume, Cancel) and a conflict dialog (Replace, Skip, Keep both, Cancel); helper-tested, not clicked | baseline | public; folder recycle 0.1 s | measured slower than CoreDir | — | — |
+| File operation progress and name conflicts | Progress panel with Pause/Resume/Cancel for copies, moves, Recycle Bin deletes, undo/redo and ZIP compression; conflict dialog with Replace, Skip, Keep both, Cancel (0.3.0; helper-tested, not clicked) | progress dialog; Replace/Skip dialog (Keep both through rename; no single dialog) | not checked | not checked | — | not checked |
+| Settings panel, Properties shortcut | Settings panel (Ctrl+, or sidebar row) for theme, view, folders first, hidden items, verify copies, warm helper; Alt+Enter opens the Windows Properties dialog (0.3.0; helper-tested, not clicked) | Folder Options in a separate dialog; Alt+Enter Properties | not checked | not checked | — | not checked |
+| Recycle Bin / Control Panel / shell namespaces in-app | **no**: these shell folders still open in Windows Explorer; delete uses the Windows Recycle Bin | yes | own Recycle Bin (public) | not checked | — | — |
+| Home/Recent, Group by, Libraries | **no** | yes | not checked | not checked | — | — |
 | Tabs / dual pane / Miller columns | yes / yes / yes | tabs only | tabs + split view | tabs + dual pane (not rechecked) | — | — |
 | Views | Details, List, Tiles, Grid, Miller (F6 cycles) | Details, List?, Tiles, Content, Icons | details + photo/thumbnail views (not checked) | details, grid (not rechecked) | — | — |
 | Preview | Space: images, text, video frame, PDF pages | Preview pane (fewer formats) | Quick Look | preview pane (not rechecked) | — | — |
@@ -82,10 +86,10 @@ What this means against CoreDir:
 | Create ZIP | yes (0.2.0; faster than nothing measured, 1.58× larger than 7-Zip `-mx1`) | "Send to > Compressed folder" | not checked | not checked | yes, smaller archives | — |
 | Batch rename | yes: `{name}{ext}{n}{n:03}{date}`, preview panel (0.2.0) | — (PowerToys PowerRename, not automated here) | not checked | not checked | — | — |
 | Hidden-items toggle | yes: Ctrl+H (0.2.0) | yes | not checked | not checked | — | — |
-| Drag and drop in and out | yes: OLE shell drag source + `WM_DROPFILES` drop (0.2.0; helper-tested, not clicked) | yes | yes (layout editor, public) | not checked | — | drop target (public) |
+| Drag and drop in and out | yes: OLE shell drag source (copy only out) + `WM_DROPFILES` drop; drop rules Shift move, Ctrl copy, else move on the same volume and copy across volumes (0.3.0; helper-tested, not clicked) | yes (drag-out moves or copies by rule) | yes (layout editor, public) | not checked | — | drop target (public) |
 | New submenu with file types | yes: folder, TXT, RTF, Markdown, bitmap, ZIP (0.2.0) | yes | not checked | not checked | — | — |
 | Share / Open with | WinRT Share sheet for files; Open with `openas` (0.2.0; helper-tested, not clicked) | yes | not checked | not checked | — | — |
-| Quick Access pin / unpin, cloud and network rows | pin/unpin in `pins.txt`; OneDrive/Proton Drive/Google Drive/Dropbox folders; connected or remembered WNet shares only | broader | network (not verified) | pins (not rechecked) | — | — |
+| Quick Access pin / unpin, cloud and network rows | pin/unpin in `pins.txt`; OneDrive/Proton Drive/Google Drive/Dropbox folders; connected or remembered WNet shares; Network click scans shares on a worker (at most six rows, may be slow on a dead network); “Map network drive...” opens the Windows dialog (0.3.0; helper-tested, scan not clicked) | broader; full network tree and credential prompt | network (not verified) | pins (not rechecked) | — | — |
 | Versions, delete vault, backup jobs | yes (Phase 3 engines and panels) | no | — | — | — | — |
 | Tags, workspaces, staging, photo view | no | no | yes (public) | no | — | — |
 | Built-in file converter | **planned only (5F, not built)** | no | not documented | — | archives only | yes: 300+ formats, 18 categories, offline, optional FFmpeg and LibreOffice (public, MIT) |
@@ -98,9 +102,9 @@ Not in the matrix: Files 4.3 (not installed, not measured here), PowerToys Power
 
 1. **Arke** (public numbers, different PC): folder-to-Recycle-Bin fast path (0.1 s vs CoreDir 10.785 s for 20,000 files via the Windows Recycle Bin), tags, workspaces, staging, photo view, layout editor, ARM64, and its published 100k-folder open and MFT index numbers. Not same-PC tested. CoreDir cannot claim to beat Arke in all measurable aspects.
 2. **7-Zip 26.02** (same PC, measured): `-mx1` compresses the 200-file / 18.4 MB dataset faster (52.6 ms vs 63.9 ms wall) and 1.58× smaller (560,662 B vs 883,327 B); `-mx5` gives 516,282 B at 65.1 ms. 7-Zip extracts the same small ZIP 2× faster (102.1 ms vs 204.2 ms). 7-Zip also reads and creates far more archive formats. CoreDir only creates ZIP.
-3. **File Explorer** (same PC, measured): cached ZIP open 2.75 ms vs CoreDir 7.38 ms (Explorer 2.68× faster). On 100,000-file open only the Explorer baseline exists (534.1 ms); CoreDir 0.2.0 has no new comparable number. Explorer also has a broader network UI and SMB credential prompts.
-4. **Filee** (public): the built-in converter does not exist in CoreDir yet. It is added to the plan as 5F (`coredir-build-plan.md`) with a gate, 300+ format catalog and optional FFmpeg/LibreOffice engines; no converter code exists as of 0.2.0.
-5. **Interactive verification**: New submenu, Share sheet, drag-out, List/Tiles rendering and the batch rename preview were exercised through helper commands and unit/integration tests only; they were not clicked in the visible window. These are unverified UI items, not claimed wins.
-6. **Network/cloud sidebar**: only local OneDrive/Proton Drive/Google Drive/Dropbox folders and connected or remembered WNet shares (RESOURCE_CONTEXT discovery was removed because it hung start-up over 30 s on this PC). No SMB credential prompt, no full network browser.
+3. **File Explorer** (same PC, measured): cached ZIP open 2.75 ms vs CoreDir 7.38 ms (Explorer 2.68× faster). On 100,000-file open only the Explorer baseline exists (534.1 ms); CoreDir 0.3.0 has no new comparable number. CoreDir still does **not fully replace File Explorer**: Recycle Bin, Control Panel and other shell namespaces open in Windows Explorer; drag-out copies but does not move; there is no Home/Recent view, Group by, Libraries or drive right-click format/partition; there is no full network tree or SMB credential prompt in the in-app address bar. Explorer also has a broader network UI and SMB credential prompts.
+4. **Filee** (public): the built-in converter does not exist in CoreDir yet. It is added to the plan as 5F (`coredir-build-plan.md`) with a gate, 300+ format catalog and optional FFmpeg/LibreOffice engines; no converter code exists as of 0.3.0.
+5. **Interactive verification**: New submenu, Share sheet, drag-out, List/Tiles rendering, batch rename preview, Progress/Conflict/Settings panels, network scan, Map network drive and Alt+Enter were exercised through helper commands and unit/integration tests only; they were not clicked in the visible window. These are unverified UI items, not claimed wins.
+6. **Network/cloud sidebar**: local OneDrive/Proton Drive/Google Drive/Dropbox folders and connected or remembered WNet shares; clicking Network scans `RESOURCE_CONTEXT` on a background worker only on click (at most six rows; not scanned at start-up; can be slow on a dead network); “Map network drive...” opens the Windows dialog (credentials there). No SMB credential prompt in the app, no full network tree.
 
 Sources: `bench-results/phase1e-baseline-explorer.csv`, `phase1e-baseline-rustyfiles.csv`, `phase2d-baseline-explorer.csv`, `phase2d-gate.txt`, `phase0-baseline.csv`, `d109-7zip-comparison.json`; `https://github.com/Koimsurai/Arke` and `https://github.com/Koimsurai/Arke/blob/main/docs/benchmarks.md`; `https://github.com/KnifeLemon/Filee`; Arke 0.14.1 release notes (December 2026).

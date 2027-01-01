@@ -379,9 +379,11 @@ pub fn sidebar_rows(rect: Rect, sb: &Sidebar) -> Vec<SidebarRow> {
     for (i, n) in sb.network.iter().enumerate() {
         add(22.0, SidebarRowKind::NetworkShare(i), n.label.clone(), String::new());
     }
+    add(22.0, SidebarRowKind::MapNetwork, "Map network drive...".to_string(), String::new());
     add(8.0, SidebarRowKind::RecycleBin, "Recycle Bin".to_string(), String::new());
     let updates_label = if sb.update_new { "Updates (new)" } else { "Updates" };
     add(8.0, SidebarRowKind::Updates, updates_label.to_string(), String::new());
+    add(8.0, SidebarRowKind::Settings, "Settings".to_string(), String::new());
     let vault_label = if sb.vault_on {
         format!("Delete Vault ({})", sb.vault_entries.len())
     } else {
@@ -610,8 +612,10 @@ mod tests {
                 SidebarRowKind::Drive(0),
                 SidebarRowKind::Drive(1),
                 SidebarRowKind::Network,
+                SidebarRowKind::MapNetwork,
                 SidebarRowKind::RecycleBin,
                 SidebarRowKind::Updates,
+                SidebarRowKind::Settings,
                 SidebarRowKind::VaultHeader,
             ]
         );
@@ -632,8 +636,10 @@ mod tests {
                 SidebarRowKind::Pin(0),
                 SidebarRowKind::ThisPc,
                 SidebarRowKind::Network,
+                SidebarRowKind::MapNetwork,
                 SidebarRowKind::RecycleBin,
                 SidebarRowKind::Updates,
+                SidebarRowKind::Settings,
                 SidebarRowKind::VaultHeader,
             ]
         );

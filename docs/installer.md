@@ -24,7 +24,7 @@ cargo build --release --workspace
   --file coredir-update.exe=target\release\coredir-update.exe
 ```
 
-The recorded package is `dist/CoreDirSetup-x64.exe`: **7,430,485 B** (target ≤ 8 MB), 7 files, raw 15,635,456 B, compressed 6,831,941 B, SHA-256 `801adf74e6d841dddb7f81dcc7c1c5500819a2359a406de3d6f82b00f3c05f67` (D-109 rebuild; the app asks `zip` for the `deflate` feature only, and update-mode usage errors exit with a message on stderr without a modal box).
+The recorded package is `dist/CoreDirSetup-x64.exe`: **7,451,783 B** (target ≤ 8 MB), 7 files, raw 15,687,680 B, compressed 6,853,239 B, SHA-256 `a3d7bb168e9f2d897ec52c62e1b7affe2a30cc3ccd6669e00299d36f8de462b1` (D-110 rebuild for 0.3.0; the app asks `zip` for the `deflate` feature only, and update-mode usage errors exit with a message on stderr without a modal box).
 
 Start the installer with no arguments (double-click) for the wizard:
 
@@ -41,7 +41,7 @@ Install from the command line (no admin rights):
 - Default folder: `%LOCALAPPDATA%\Programs\CoreDir`; `--dir <folder>` changes it.
 - Files are written to `<name>.coredir-part` and renamed.
 - Registry (HKCU only, skipped with `--no-registry`):
-  - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CoreDir`: `DisplayName`, `DisplayVersion` (0.2.0), `Publisher`, `InstallLocation`, `DisplayIcon`, `UninstallString`.
+  - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CoreDir`: `DisplayName`, `DisplayVersion` (0.3.0), `Publisher`, `InstallLocation`, `DisplayIcon`, `UninstallString`.
   - `--shell-startup`: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\CoreDirShell` = `"<dir>\coredir-shell.exe" --start`.
   - `--context-menu`: `HKCU\Software\Classes\Directory\shell\CoreDir` (`Open folder with CoreDir`).
 - Start Menu shortcut: `install` creates `CoreDir.lnk` in `%APPDATA%\Microsoft\Windows\Start Menu\Programs` (through `IShellLinkW` + `IPersistFile`, target `<dir>\coredir.exe`). `--shortcut-dir <folder>` puts the shortcut in another folder; `--no-registry` without `--shortcut-dir` makes no shortcut. No desktop shortcut.
@@ -103,7 +103,7 @@ Manifest JSON:
 Commands:
 
 ```powershell
-coredir-update check --manifest <file|url> --current 0.2.0 --state update-state.json [--force] [--now <unix>]
+coredir-update check --manifest <file|url> --current 0.3.0 --state update-state.json [--force] [--now <unix>]
 coredir-update skip --version 1.0.0 --state update-state.json
 coredir-update download --manifest <file|url> --dest downloads --state update-state.json
 ```

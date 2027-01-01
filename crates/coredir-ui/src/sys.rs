@@ -225,6 +225,31 @@ fn enum_net(scope: windows::Win32::NetworkManagement::WNet::NET_RESOURCE_SCOPE, 
     out
 }
 
+pub fn discover_network() -> Vec<SidebarPin> {
+    use windows::Win32::NetworkManagement::WNet::{RESOURCE_CONNECTED, RESOURCE_CONTEXT, RESOURCE_REMEMBERED};
+    let mut out: Vec<SidebarPin> = Vec::new();
+    for (scope, usage) in [(RESOURCE_CONNECTED, 0), (RESOURCE_REMEMBERED, 0), (RESOURCE_CONTEXT, 0)] {
+        for (remote, local) in enum_net(scope, usage, None) {
+            let path = if remote.starts_with("\\\\") { remote.clone() } else { local.clone() };
+            if path.is_empty() {
+                continue;
+            }
+            let label = if !local.is_empty() && !remote.is_empty() {
+                format!("{local} \u{2192} {remote}")
+            } else if !remote.is_empty() {
+                remote.clone()
+            } else {
+                local.clone()
+            };
+            push_pin(&mut out, &label, path);
+            if out.len() >= 6 {
+                return out;
+            }
+        }
+    }
+    out
+}
+
 /// Network shares Windows keeps locally: mapped drives and remembered
 /// shares. The sidebar shows at most 6 rows so the fixed rows below (Recycle
 /// Bin, Updates, Delete Vault) stay on screen. Network discovery

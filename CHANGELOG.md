@@ -1,8 +1,23 @@
 # Changelog
 
-All notable changes to CoreDir. The project is at version 0.2.0. A 1.0.0
+All notable changes to CoreDir. The project is at version 0.3.0. A 1.0.0
 release is not cut yet: there is no signed package and no clean-VM or 30-minute
 use test (see `docs/status.md`).
+
+## 0.3.0 — 31 December 2026 (D-110)
+
+### Explorer replacement pass
+
+- Progress panel: copies, moves, Recycle Bin deletes, undo/redo and ZIP compression report progress (`OpProgress`, 60 ms timer). ZIP compression checks Pause/Cancel between 256 KiB chunks. The panel shows the operation, current item, a percentage bar, Pause/Resume and Cancel; Escape cancels; the panel closes when the operation ends. Helper `STATUS` adds `"progress"`; `PANELCLICK` or `OPPAUSE`/`OPRESUME`/`OPCANCEL` drive it. Archive extraction keeps its own worker, progress counters and `EXTRACTCANCEL`; mirror and backup jobs report through the Jobs panel; neither uses the Progress panel.
+- Conflict dialog: a name clash on paste or drop opens a panel with Replace, Skip, Keep both (`name (2).ext`) and Cancel (Enter defaults to Skip); helper `DROP` returns the conflict status and `CONFLICT replace|skip|rename|cancel` resolves it; Cancel shows `The file action was canceled.`. Cut/paste in the same folder is a no-op. The Conflict and Progress dialogs are modal: other panel keys and `PANEL`/`PANEL settings` cannot replace or close them.
+- Settings panel: Ctrl+, or the sidebar Settings row; rows for theme, default view, folders first, hidden items, verify copies, warm helper, content search and the settings file; buttons write `<profile>/settings.toml`; helper `PANEL settings|options`.
+- Alt+Enter opens the Windows Properties dialog for the selected item.
+- Network: clicking Network in the sidebar scans network shares on a background worker only on click (`RESOURCE_CONTEXT`, at most six rows; no start-up scan) and adds them to the sidebar. The new “Map network drive...” sidebar row opens the Windows Map Network Drive dialog and refreshes.
+- Drag and drop rules: Shift moves, Ctrl copies, otherwise a drop moves on the same volume and copies across volumes; drops and pasted moves use the conflict dialog.
+- Fixes: `status_json` selected-name output is bounds-filtered after a sort empties the arena; `list::status_left` and `selected_bytes` guard the Sorting state, fixing a real paint-time panic found by the new test.
+- Tests: 314 pass, 0 failed, 1 ignored (`perf_probe`); new `apps/coredir/tests/tools.rs::replacement_conflict_settings_and_sidebar` (conflict choices, modal panel checks, cut/paste move, Settings panel, sidebar rows), `compress_progress_pause_resume_cancel` (Progress panel, pause, resume, cancel, no archive or partial file left) and `ui3::settings_conflict_and_progress_views`. The new panels were checked through helper commands and unit/integration tests, not clicked in a visible window.
+- Release: version 0.3.0; installer `dist/CoreDirSetup-x64.exe` 7,451,783 B, SHA-256 `a3d7bb168e9f2d897ec52c62e1b7affe2a30cc3ccd6669e00299d36f8de462b1`; `website/latest.json` updated. Benchmarks and gates were not re-recorded for 0.3.0; the record remains the D-109 (0.2.0) record.
+- Still not a full File Explorer replacement: Recycle Bin, Control Panel and other shell namespaces open in Windows Explorer; drag-out copies only; no Home/Recent view, Group by, Libraries or drive right-click format/partition; SMB credentials only through the Windows Map network drive dialog.
 
 ## 0.2.0 — 31 December 2026 (D-109)
 

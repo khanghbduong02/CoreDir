@@ -1,8 +1,8 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "url": "https://github.com/khanghbduong02/CoreDir/releases/latest/download/CoreDirSetup-x64.exe",
-  "sha256": "801adf74e6d841dddb7f81dcc7c1c5500819a2359a406de3d6f82b00f3c05f67",
-  "notes": "0.2.0 adds the high-value File Explorer gaps: List and Tiles views (F6 cycles Details, List, Tiles, Grid, Miller), hidden items toggle (Ctrl+H), a New submenu (folder, TXT, RTF, Markdown, bitmap, ZIP), batch rename with live preview ({name} {ext} {n} {n:03} {date}), Compress to ZIP, drag and drop in and out, Windows Share, Open with, Quick Access pin/unpin, cloud folders (OneDrive, Proton Drive, Google Drive, Dropbox) and connected or remembered network shares in the sidebar. Includes the updater, search, preview, archives, versions, Delete Vault and backup jobs.",
+  "sha256": "a3d7bb168e9f2d897ec52c62e1b7affe2a30cc3ccd6669e00299d36f8de462b1",
+  "notes": "0.3.0 adds file-operation dialogs and more File Explorer behavior: a Progress panel with percentage bar, Pause/Resume and Cancel for copies, moves, Recycle Bin deletes, undo/redo and ZIP compression; a name-conflict dialog (Replace, Skip, Keep both, Cancel); a Settings panel (Ctrl+, or the sidebar row); Alt+Enter opens the Windows Properties dialog; in-app network share scan and Map network drive in the sidebar; Explorer-style drop rules (Shift move, Ctrl copy, otherwise move on the same drive); cut/paste move with a same-folder no-op; and fixes for a sort-time panic in the status bar and selection JSON. Includes everything from 0.2.0.",
   "published": "2026-12-31",
-  "size": 7430485
+  "size": 7451783
 }

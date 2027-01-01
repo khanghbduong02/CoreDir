@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use coredir_core::validate::unique_name;
+use coredir_fs::ops::{OpControl, OpProgress};
 
 /// Kinds of item the "New" submenu can create: (key, label, extension).
 pub const NEW_KINDS: [(&str, &str, &str); 6] = [
@@ -332,13 +333,51 @@ fn zip_prefix(name: &str) -> String {
     name.replace('\\', "/")
 }
 
+/// Pause loop and cancel check for ZIP compression (cancel uses the same
+/// `canceled` error text as the file operations engine).
+fn zip_check(ctl: Option<&OpControl>) -> Result<(), String> {
+    if let Some(c) = ctl {
+        while c.is_paused() && !c.is_canceled() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        if c.is_canceled() {
+            return Err("canceled".into());
+        }
+    }
+    Ok(())
+}
+
+/// Count the files and bytes a compress run will process (symlinks skipped).
+fn zip_count(path: &Path, ctl: Option<&OpControl>, out: &mut (u64, u64)) -> Result<(), String> {
+    zip_check(ctl)?;
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        let rd = fs::read_dir(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+        for child in rd.filter_map(|r| r.ok()) {
+            zip_count(&child.path(), ctl, out)?;
+        }
+    } else {
+        out.0 += 1;
+        out.1 += meta.len();
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
 fn add_to_zip(
     zw: &mut zip::ZipWriter<File>,
     path: &Path,
     entry: &str,
     opts: zip::write::FileOptions,
     stats: &mut ZipStats,
+    ctl: Option<&OpControl>,
+    totals: (u64, u64),
+    progress: &dyn Fn(OpProgress),
 ) -> Result<(), String> {
+    zip_check(ctl)?;
     let meta = fs::symlink_metadata(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
     if meta.file_type().is_symlink() {
         return Ok(());
@@ -355,7 +394,7 @@ fn add_to_zip(
         for child in children {
             let cname = child.file_name().to_string_lossy().to_string();
             let centry = format!("{}/{}", entry.trim_end_matches('/'), zip_prefix(&cname));
-            add_to_zip(zw, &child.path(), &centry, opts, stats)?;
+            add_to_zip(zw, &child.path(), &centry, opts, stats, ctl, totals, progress)?;
         }
         return Ok(());
     }
@@ -364,15 +403,32 @@ fn add_to_zip(
     let opts = opts.large_file(meta.len() > 0xFFFF_FFFF);
     zw.start_file(entry, opts).map_err(|e| format!("Could not add {entry}: {e}"))?;
     let mut buf = vec![0u8; 256 * 1024];
+    let mut read_so_far = 0u64;
     loop {
+        zip_check(ctl)?;
         let n = std::io::Read::read(&mut f, &mut buf).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
         if n == 0 {
             break;
         }
         zw.write_all(&buf[..n]).map_err(|e| format!("Could not write {entry}: {e}"))?;
+        read_so_far += n as u64;
+        progress(OpProgress {
+            files_total: totals.0,
+            files_done: stats.files as u64,
+            bytes_total: totals.1,
+            bytes_done: (stats.bytes_in + read_so_far).min(totals.1),
+            current: entry.to_string(),
+        });
     }
     stats.files += 1;
     stats.bytes_in += meta.len();
+    progress(OpProgress {
+        files_total: totals.0,
+        files_done: stats.files as u64,
+        bytes_total: totals.1,
+        bytes_done: stats.bytes_in.min(totals.1),
+        current: entry.to_string(),
+    });
     Ok(())
 }
 
@@ -425,13 +481,35 @@ pub fn is_folder_archive(folder: &Path, name: &str) -> bool {
 /// written to a temporary file and moved into place at the end, so a failed
 /// or cancelled run never leaves a half archive under the final name.
 /// Deflate level 1: fast, close to normal-size archives.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn compress_to_zip(folder: &Path, sources: &[String], dest: &Path) -> Result<ZipStats, String> {
+    compress_to_zip_ctl(folder, sources, dest, None, &|_| {})
+}
+
+/// Like [`compress_to_zip`], with Pause/Cancel through `ctl` and progress
+/// callbacks (used by the app Progress panel).
+pub fn compress_to_zip_ctl(
+    folder: &Path,
+    sources: &[String],
+    dest: &Path,
+    ctl: Option<&OpControl>,
+    progress: &dyn Fn(OpProgress),
+) -> Result<ZipStats, String> {
     if sources.is_empty() {
         return Err("Select at least one item to compress".into());
     }
     if dest.exists() {
         return Err(format!("{} already exists", dest.display()));
     }
+    let mut totals = (0u64, 0u64);
+    for name in sources {
+        let src = folder.join(name);
+        if fs::symlink_metadata(&src).is_err() {
+            return Err(format!("{name} no longer exists"));
+        }
+        zip_count(&src, ctl, &mut totals)?;
+    }
+    progress(OpProgress { files_total: totals.0, bytes_total: totals.1, ..Default::default() });
     let mut tmp = dest.as_os_str().to_os_string();
     tmp.push(".coredir-part");
     let tmp = PathBuf::from(tmp);
@@ -445,13 +523,14 @@ pub fn compress_to_zip(folder: &Path, sources: &[String], dest: &Path) -> Result
     let result: Result<(), String> = (|| {
         let mut zw = zip::ZipWriter::new(file);
         for name in sources {
+            zip_check(ctl)?;
             let src = folder.join(name);
             if fs::symlink_metadata(&src).is_err() {
                 return Err(format!("{name} no longer exists"));
             }
             // Keep the item name as the first path component.
             let entry = zip_prefix(name);
-            add_to_zip(&mut zw, &src, &entry, opts, &mut stats)?;
+            add_to_zip(&mut zw, &src, &entry, opts, &mut stats, ctl, totals, progress)?;
         }
         let file = zw.finish().map_err(|e| format!("Could not finish the archive: {e}"))?;
         file.sync_all().map_err(|e| format!("Could not save the archive: {e}"))?;

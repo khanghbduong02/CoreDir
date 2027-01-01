@@ -107,6 +107,8 @@ pub const WM_APP_ARCHIVE: u32 = WM_APP + 14;
 /// Update worker replied with a JSON line (Phase 4 / D-108).
 pub const WM_APP_UPDATE: u32 = WM_APP + 17;
 pub const WM_APP_SHARE: u32 = WM_APP + 18;
+/// Network share scan finished (runs on a worker thread because discovery can block).
+pub const WM_APP_NETWORK: u32 = WM_APP + 19;
 /// Timer that catches a hung shell menu handler (1.9 s).
 const MENU_TIMER_ID: usize = 1;
 /// Timer for the search-as-you-type debounce (30 ms after the last key).
@@ -148,6 +150,11 @@ const VK_F12_KEY: u32 = 0x7B;
 /// Timer that runs the Jobs scheduler (interactive window, once a second).
 const SCHED_TIMER_ID: usize = 5;
 const SCHED_TIMER_MS: u32 = 1000;
+/// Timer that refreshes the progress dialog while a file operation runs.
+const OP_TIMER_ID: usize = 6;
+const OP_TIMER_MS: u32 = 60;
+/// Comma key (Ctrl+, opens Settings).
+const VK_COMMA_KEY: u32 = 0xBC;
 
 /// Message from a `change` schedule watcher thread.
 enum SchedMsg {
@@ -316,6 +323,8 @@ pub enum Command {
     Pin(Option<bool>),
     /// Copy dropped paths into a folder (drag and drop in, helper DROP).
     Drop { dest: String, sources: Vec<String> },
+    /// Resolve the open file conflict dialog: replace, skip, rename or cancel.
+    Conflict(String),
     /// Test hook: build the shell drag data object for the selection.
     DragData,
 }
@@ -662,6 +671,10 @@ pub fn parse_command(line: &str) -> Option<Command> {
         "PIN" if rest.is_empty() => Some(Command::Pin(Some(true))),
         "UNPIN" if rest.is_empty() => Some(Command::Pin(Some(false))),
         "DROP" => split_pipe_paths(rest).map(|(dest, sources)| Command::Drop { dest, sources }),
+        "CONFLICT" | "OPCONFLICT" => match rest.to_ascii_lowercase().as_str() {
+            "replace" | "skip" | "rename" | "cancel" => Some(Command::Conflict(rest.to_ascii_lowercase())),
+            _ => None,
+        },
         "DRAGDATA" if rest.is_empty() => Some(Command::DragData),
         _ => phase3::parse_cmd(verb, rest).map(Command::Phase3),
     }
@@ -887,21 +900,37 @@ enum OpJob {
     Recycle { paths: Vec<String>, ctl: Arc<OpControl> },
     Undo { ctl: Arc<OpControl> },
     Redo { ctl: Arc<OpControl> },
-    Compress { folder: String, sources: Vec<String>, dest: String },
+    Compress { folder: String, sources: Vec<String>, dest: String, ctl: Arc<OpControl> },
 }
 
 struct OpDone {
     outcome: OpOutcome,
 }
 
+/// A copy, move or drop that waits in the file conflict dialog.
+struct PendingConflict {
+    sources: Vec<String>,
+    dest: String,
+    cut: bool,
+    journaled: bool,
+}
+
 /// Operations worker: runs copy/move/recycle/undo/redo off the UI thread and
 /// posts `WM_APP_OPS` when a job finishes. Progress goes into a shared slot.
-fn spawn_ops_worker(hwnd: HWND, journal: PathBuf) -> (Sender<OpJob>, Receiver<OpDone>) {
+fn spawn_ops_worker(
+    hwnd: HWND,
+    journal: PathBuf,
+    slot: Arc<Mutex<OpProgress>>,
+) -> (Sender<OpJob>, Receiver<OpDone>) {
     let (job_tx, job_rx) = std::sync::mpsc::channel::<OpJob>();
     let (done_tx, done_rx) = std::sync::mpsc::channel::<OpDone>();
     let bits = hwnd.0 as isize;
     let _ = std::thread::Builder::new().name("ops".into()).spawn(move || {
-        let progress = |_p: OpProgress| {};
+        let progress = move |p: OpProgress| {
+            if let Ok(mut guard) = slot.lock() {
+                *guard = p;
+            }
+        };
         while let Ok(job) = job_rx.recv() {
             let outcome = match job {
                 OpJob::Copy { sources, dest, opts, journaled, ctl } => {
@@ -921,10 +950,10 @@ fn spawn_ops_worker(hwnd: HWND, journal: PathBuf) -> (Sender<OpJob>, Receiver<Op
                 OpJob::Recycle { paths, ctl } => ops::recycle_paths(&paths, &journal, &ctl, &progress),
                 OpJob::Undo { ctl } => ops::undo(&journal, &ctl, &progress),
                 OpJob::Redo { ctl } => ops::redo(&journal, &ctl, &progress),
-                OpJob::Compress { folder, sources, dest } => {
+                OpJob::Compress { folder, sources, dest, ctl } => {
                     let started = Instant::now();
                     let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
-                    match crate::tools::compress_to_zip(Path::new(&folder), &sources, Path::new(&dest)) {
+                    match crate::tools::compress_to_zip_ctl(Path::new(&folder), &sources, Path::new(&dest), Some(&ctl), &progress) {
                         Ok(st) => OpOutcome {
                             ok: true,
                             error: None,
@@ -938,19 +967,22 @@ fn spawn_ops_worker(hwnd: HWND, journal: PathBuf) -> (Sender<OpJob>, Receiver<Op
                             verified: false,
                             ms: ms(started),
                         },
-                        Err(e) => OpOutcome {
-                            ok: false,
-                            error: Some(e),
-                            files: 0,
-                            files_done: 0,
-                            bytes: 0,
-                            bytes_done: 0,
-                            failed: 1,
-                            skipped: 0,
-                            canceled: false,
-                            verified: false,
-                            ms: ms(started),
-                        },
+                        Err(e) => {
+                            let canceled = ctl.is_canceled() || e == "canceled";
+                            OpOutcome {
+                                ok: false,
+                                error: Some(if canceled { "Canceled".into() } else { e }),
+                                files: 0,
+                                files_done: 0,
+                                bytes: 0,
+                                bytes_done: 0,
+                                failed: if canceled { 0 } else { 1 },
+                                skipped: 0,
+                                canceled,
+                                verified: false,
+                                ms: ms(started),
+                            }
+                        }
                     }
                 }
             };
@@ -960,6 +992,24 @@ fn spawn_ops_worker(hwnd: HWND, journal: PathBuf) -> (Sender<OpJob>, Receiver<Op
         }
     });
     (job_tx, done_rx)
+}
+
+/// True when `src` is directly inside `dest` (case-insensitive).
+fn same_parent(src: &str, dest: &str) -> bool {
+    Path::new(src).parent().map_or(false, |p| p.to_string_lossy().eq_ignore_ascii_case(dest))
+}
+
+/// True when both paths are on the same drive or UNC share.
+fn same_volume(a: &str, b: &str) -> bool {
+    use std::path::Component;
+    let root = |p: &str| -> String {
+        match Path::new(p).components().next() {
+            Some(Component::Prefix(pre)) => pre.as_os_str().to_string_lossy().to_lowercase(),
+            _ => String::new(),
+        }
+    };
+    let (ra, rb) = (root(a), root(b));
+    !ra.is_empty() && ra == rb
 }
 
 /// Recursively copy a folder for "Duplicate". Files keep their bytes; a
@@ -1280,7 +1330,13 @@ struct App {
     ops_tx: Sender<OpJob>,
     ops_rx: Receiver<OpDone>,
     ops_ctl: Option<Arc<OpControl>>,
+    ops_progress: Arc<Mutex<OpProgress>>,
+    pending_conflict: Option<PendingConflict>,
+    net_tx: Sender<Vec<SidebarPin>>,
+    net_rx: Receiver<Vec<SidebarPin>>,
+    net_scanning: bool,
     op_running: bool,
+    op_paused: bool,
     op_ok: bool,
     op_error: Option<String>,
     op_ms: f64,
@@ -1494,7 +1550,9 @@ pub fn run_window(opts: RunOptions) -> i32 {
         .local_dir
         .clone()
         .unwrap_or_else(|| std::env::temp_dir().join("CoreDir"));
-    let (ops_tx, ops_rx) = spawn_ops_worker(hwnd, local_dir.join("journal"));
+    let ops_progress = Arc::new(Mutex::new(OpProgress::default()));
+    let (ops_tx, ops_rx) = spawn_ops_worker(hwnd, local_dir.join("journal"), ops_progress.clone());
+    let (net_tx, net_rx) = std::sync::mpsc::channel::<Vec<SidebarPin>>();
     let index_options = Arc::new(Mutex::new(ScanOptions::default()));
     let (p3_tx, p3_rx) = std::sync::mpsc::channel::<String>();
     let p3 = Arc::new(P3State::new());
@@ -1637,7 +1695,13 @@ pub fn run_window(opts: RunOptions) -> i32 {
         ops_tx,
         ops_rx,
         ops_ctl: None,
+        ops_progress,
+        pending_conflict: None,
+        net_tx,
+        net_rx,
+        net_scanning: false,
         op_running: false,
+        op_paused: false,
         op_ok: true,
         op_error: None,
         op_ms: 0.0,
@@ -3371,6 +3435,21 @@ impl App {
                     HelperReply::Status
                 }
             }
+            Command::Conflict(choice) => {
+                self.pending = None;
+                let policy = match choice.as_str() {
+                    "replace" => Some(ConflictPolicy::Replace),
+                    "skip" => Some(ConflictPolicy::Skip),
+                    "rename" => Some(ConflictPolicy::Rename),
+                    _ => None,
+                };
+                if self.resolve_conflict(policy) {
+                    self.pending = Some(Pending::Status);
+                    HelperReply::Pending
+                } else {
+                    HelperReply::Status
+                }
+            }
             Command::Share => {
                 self.pending = None;
                 self.start_share();
@@ -3550,6 +3629,13 @@ impl App {
                 if let Some(c) = &self.ops_ctl {
                     c.set_paused(p);
                 }
+                self.op_paused = p;
+                if let Some(panel) = self.ui3.panel.as_mut() {
+                    if panel.kind == PanelKind::Progress {
+                        panel.progress_paused = p;
+                    }
+                }
+                self.invalidate();
                 HelperReply::Status
             }
             Command::CancelOp => {
@@ -3557,6 +3643,12 @@ impl App {
                 if let Some(c) = &self.ops_ctl {
                     c.cancel();
                 }
+                if let Some(panel) = self.ui3.panel.as_mut() {
+                    if panel.kind == PanelKind::Progress {
+                        panel.progress_canceling = true;
+                    }
+                }
+                self.invalidate();
                 HelperReply::Status
             }
             Command::Search(text) => {
@@ -3774,7 +3866,13 @@ impl App {
                 let mut wait = false;
                 match kind.as_deref().and_then(PanelKind::parse) {
                     Some(k) => self.open_panel(k, &mut wait),
-                    None => self.ui3.close_panel(),
+                    None => {
+                        if self.modal_panel_open() {
+                            self.invalidate();
+                        } else {
+                            self.ui3.close_panel();
+                        }
+                    }
                 }
                 if wait {
                     self.pending = Some(Pending::Status);
@@ -4371,11 +4469,16 @@ impl App {
                             let _ = self.navigate_to(self.focused, &path);
                         }
                     }
-                    SidebarRowKind::Network => self.shell_queue.push_back("shell:NetworkPlacesFolder".into()),
+                    SidebarRowKind::Network => self.scan_network_shares(),
+                    SidebarRowKind::MapNetwork => self.map_network_drive(),
                     SidebarRowKind::RecycleBin => self.shell_queue.push_back("shell:RecycleBinFolder".into()),
                     SidebarRowKind::Updates => {
                         let mut wait = false;
                         self.open_panel(PanelKind::Updates, &mut wait);
+                    }
+                    SidebarRowKind::Settings => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::Settings, &mut wait);
                     }
                     SidebarRowKind::VaultHeader => {
                         let mut wait = false;
@@ -4897,6 +5000,11 @@ impl App {
                 let _ = self.go_up(pi);
                 return;
             }
+            if vk == VK_RETURN.0 as u32 {
+                // Alt+Enter: Properties for the focused item.
+                self.show_properties();
+                return;
+            }
             return;
         }
         if ctrl {
@@ -5024,6 +5132,12 @@ impl App {
                 }
                 v if v >= 0x31 && v <= 0x39 => {
                     let _ = self.tab_goto(pi, (v - 0x31) as usize);
+                    return;
+                }
+                v if v == VK_COMMA_KEY => {
+                    // Ctrl+, opens Settings (Folder Options).
+                    let mut wait = false;
+                    self.open_panel(PanelKind::Settings, &mut wait);
                     return;
                 }
                 _ => return,
@@ -6545,7 +6659,8 @@ impl App {
         self.compress_notice = Some(zip_name.clone());
         self.notice = Some(format!("Compressing to {zip_name}..."));
         self.update_metrics();
-        let ok = self.start_op(OpJob::Compress { folder, sources: names, dest: dest.to_string_lossy().to_string() });
+        let ctl = self.new_ctl();
+        let ok = self.start_op(OpJob::Compress { folder, sources: names, dest: dest.to_string_lossy().to_string(), ctl });
         if !ok {
             self.compress_notice = None;
         }
@@ -6554,6 +6669,9 @@ impl App {
 
     /// Open the Batch rename panel for the selection of the focused pane.
     fn open_rename_panel(&mut self, _wait: &mut bool) {
+        if self.modal_panel_open() {
+            return;
+        }
         let pi = self.focused;
         let Some(folder) = self.panes[pi].list.folder.clone() else { return };
         let items = self.selected_names(pi);
@@ -6611,6 +6729,79 @@ impl App {
         }
         self.update_metrics();
         self.invalidate();
+    }
+
+    /// Ask Windows for nearby network shares on a worker thread (discovery
+    /// can block for many seconds on a network with dead hosts).
+    fn scan_network_shares(&mut self) {
+        if self.net_scanning {
+            self.notice = Some("Still looking for network shares...".into());
+            self.update_metrics();
+            self.invalidate();
+            return;
+        }
+        self.net_scanning = true;
+        self.notice = Some("Looking for network shares...".into());
+        self.update_metrics();
+        self.invalidate();
+        let tx = self.net_tx.clone();
+        let bits = self.hwnd.0 as isize;
+        let spawned = std::thread::Builder::new().name("net-scan".into()).spawn(move || {
+            let shares = coredir_ui::sys::discover_network();
+            let _ = tx.send(shares);
+            post_msg(bits, WM_APP_NETWORK, 0, 0);
+        });
+        if spawned.is_err() {
+            self.net_scanning = false;
+            self.notice = Some("The network scan could not start.".into());
+        }
+    }
+
+    fn on_network_done(&mut self) {
+        let mut last = None;
+        while let Ok(v) = self.net_rx.try_recv() {
+            last = Some(v);
+        }
+        let Some(shares) = last else { return };
+        self.net_scanning = false;
+        let n = shares.len();
+        self.sidebar.network = shares;
+        self.notice = Some(if n == 0 {
+            "No network shares found. Type \\\\server\\share in the address bar to open one.".into()
+        } else {
+            format!("Found {n} network share{}.", if n == 1 { "" } else { "s" })
+        });
+        self.update_metrics();
+        self.invalidate();
+    }
+
+    /// Open the Windows Map Network Drive dialog (credentials, drive letter,
+    /// reconnect at sign-in). Typing a UNC path in the address bar also works.
+    fn map_network_drive(&mut self) {
+        if !self.interactive {
+            self.notice = Some("Map network drive needs the window; in helper mode use a UNC path.".into());
+            self.update_metrics();
+            self.invalidate();
+            return;
+        }
+        unsafe {
+            let verb = window::wide("open");
+            let file = window::wide("rundll32.exe");
+            let params = window::wide("shell32.dll,SHHelpShortcuts_RunDLL MapNetworkDrive");
+            let r = ShellExecuteW(
+                self.hwnd,
+                PCWSTR(verb.as_ptr()),
+                PCWSTR(file.as_ptr()),
+                PCWSTR(params.as_ptr()),
+                None,
+                SW_SHOWNORMAL,
+            );
+            if r.0 as isize <= 32 {
+                self.notice = Some("The Map Network Drive dialog could not open.".into());
+                self.update_metrics();
+                self.invalidate();
+            }
+        }
     }
 
     /// "Open with" dialog for the focused item.
@@ -6705,10 +6896,15 @@ impl App {
         self.invalidate();
     }
 
-    /// Drag and drop in: copy dropped paths into `dest` (a taken name is
-    /// renamed, never overwritten).
+    /// Drag and drop in (helper DROP): copy dropped paths into `dest`.
     fn drop_copy_to(&mut self, dest: &str, sources: &[String]) -> bool {
-        if self.op_running || sources.is_empty() {
+        self.drop_to(dest, sources, false)
+    }
+
+    /// Drop paths into `dest`. A taken name opens the conflict dialog; the
+    /// caller decides copy (`cut = false`) or move (`cut = true`).
+    fn drop_to(&mut self, dest: &str, sources: &[String], cut: bool) -> bool {
+        if self.op_running || sources.is_empty() || self.pending_conflict.is_some() {
             return false;
         }
         if !Path::new(dest).is_dir() {
@@ -6719,24 +6915,14 @@ impl App {
             self.show_error("Items cannot be copied into this shell folder.".into());
             return false;
         }
-        let sources: Vec<String> = sources
-            .iter()
-            .filter(|s| {
-                let same_parent = Path::new(s).parent().map_or(false, |p| p.to_string_lossy().eq_ignore_ascii_case(dest));
-                !same_parent
-            })
-            .cloned()
-            .collect();
+        let sources: Vec<String> = sources.iter().filter(|s| !same_parent(s, dest)).cloned().collect();
         if sources.is_empty() {
             self.notice = Some("The dropped items are already in this folder.".into());
             self.update_metrics();
+            self.invalidate();
             return false;
         }
-        let ctl = self.new_ctl();
-        let opts = OpOptions { verify: self.settings.verify_copy, conflict: ConflictPolicy::Rename };
-        self.notice = Some(format!("Copying {} dropped item{}...", sources.len(), if sources.len() == 1 { "" } else { "s" }));
-        self.update_metrics();
-        self.start_op(OpJob::Copy { sources, dest: dest.to_string(), opts, journaled: true, ctl })
+        self.begin_transfer(sources, dest.to_string(), cut, true)
     }
 
     /// WM_DROPFILES: dropped paths go to the folder row under the pointer,
@@ -6798,7 +6984,18 @@ impl App {
                 self.invalidate();
                 return;
             }
-            self.drop_copy_to(&dest, &sources);
+            let ctrl = key_down(VK_CONTROL.0 as i32);
+            let shift = key_down(VK_SHIFT.0 as i32);
+            // Explorer rules: Shift = move, Ctrl = copy, else move on the same
+            // volume and copy across volumes.
+            let cut = if shift {
+                true
+            } else if ctrl {
+                false
+            } else {
+                sources.first().map_or(false, |s| same_volume(s, &dest))
+            };
+            self.drop_to(&dest, &sources, cut);
         }
     }
 
@@ -6827,10 +7024,11 @@ impl App {
     // ---- File operations --------------------------------------------------
 
     fn start_op(&mut self, job: OpJob) -> bool {
-        if self.op_running {
+        if self.op_running || self.pending_conflict.is_some() {
             return false;
         }
         self.op_running = true;
+        self.op_paused = false;
         self.op_ok = true;
         self.op_error = None;
         self.op_ms = 0.0;
@@ -6841,8 +7039,54 @@ impl App {
         self.op_failed = 0;
         self.op_skipped = 0;
         self.op_canceled = false;
+        if let Ok(mut slot) = self.ops_progress.lock() {
+            *slot = OpProgress::default();
+        }
+        let many = |n: usize| if n == 1 { String::new() } else { "s".to_string() };
+        let title = match &job {
+            OpJob::Copy { sources, .. } => format!("Copying {} item{}", sources.len(), many(sources.len())),
+            OpJob::Move { sources, .. } => format!("Moving {} item{}", sources.len(), many(sources.len())),
+            OpJob::Recycle { paths, .. } => format!("Deleting {} item{} to the Recycle Bin", paths.len(), many(paths.len())),
+            OpJob::Undo { .. } => "Undoing the last file action".to_string(),
+            OpJob::Redo { .. } => "Redoing the file action".to_string(),
+            OpJob::Compress { .. } => "Compressing to a ZIP file".to_string(),
+        };
+        {
+            let mut panel = Panel::new(PanelKind::Progress);
+            panel.progress_title = title;
+            self.ui3.panel = Some(panel);
+        }
+        unsafe {
+            let _ = KillTimer(self.hwnd, OP_TIMER_ID);
+            SetTimer(self.hwnd, OP_TIMER_ID, OP_TIMER_MS, None);
+        }
         let _ = self.ops_tx.send(job);
         true
+    }
+
+    /// Refresh the progress dialog from the operations worker slot.
+    fn on_op_timer(&mut self) {
+        if !self.op_running {
+            unsafe {
+                let _ = KillTimer(self.hwnd, OP_TIMER_ID);
+            }
+            return;
+        }
+        let p = self.ops_progress.lock().map(|g| g.clone()).unwrap_or_default();
+        self.op_files_done = p.files_done;
+        self.op_files = p.files_total.max(self.op_files);
+        self.op_bytes_done = p.bytes_done;
+        self.op_bytes = p.bytes_total.max(self.op_bytes);
+        if let Some(panel) = self.ui3.panel.as_mut() {
+            if panel.kind == PanelKind::Progress {
+                panel.progress_current = p.current;
+                panel.progress_files_done = p.files_done;
+                panel.progress_files_total = p.files_total;
+                panel.progress_bytes_done = p.bytes_done;
+                panel.progress_bytes_total = p.bytes_total;
+            }
+        }
+        self.invalidate();
     }
 
     fn new_ctl(&mut self) -> Arc<OpControl> {
@@ -6859,7 +7103,14 @@ impl App {
                 Ok(done) => {
                     let o = done.outcome;
                     self.op_running = false;
+                    self.op_paused = false;
                     self.ops_ctl = None;
+                    unsafe {
+                        let _ = KillTimer(self.hwnd, OP_TIMER_ID);
+                    }
+                    if self.ui3.panel_kind() == Some(PanelKind::Progress) {
+                        self.ui3.close_panel();
+                    }
                     // Undo/redo with an empty history is a quiet no-op, not an error.
                     let nothing = matches!(o.error.as_deref(), Some("Nothing to undo") | Some("Nothing to redo"));
                     self.op_ok = o.ok || nothing;
@@ -6918,17 +7169,46 @@ impl App {
             return false;
         }
         let Some(dest) = self.panes[self.focused].list.folder.clone() else { return false };
-        if self.clipboard.is_empty() || self.op_running {
+        if self.clipboard.is_empty() || self.op_running || self.pending_conflict.is_some() {
             return false;
         }
-        let ctl = self.new_ctl();
-        let opts = OpOptions { verify: self.settings.verify_copy, conflict: ConflictPolicy::Rename };
-        let sources = self.clipboard.clone();
         let cut = self.clipboard_cut;
+        let mut sources = self.clipboard.clone();
+        if cut {
+            // Cutting and pasting into the same folder changes nothing.
+            sources.retain(|s| !same_parent(s, &dest));
+            if sources.is_empty() {
+                self.clipboard.clear();
+                self.clipboard_cut = false;
+                self.notice = Some("The cut items are already in this folder.".into());
+                self.update_metrics();
+                self.invalidate();
+                return false;
+            }
+        }
+        self.begin_transfer(sources, dest, cut, true)
+    }
+
+    /// Existing destination names for these sources (case-insensitive names).
+    fn conflict_names(dest: &str, sources: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for s in sources {
+            let Some(name) = Path::new(s).file_name().and_then(|n| n.to_str()) else { continue };
+            if Path::new(dest).join(name).exists() && !out.iter().any(|x| x.eq_ignore_ascii_case(name)) {
+                out.push(name.to_string());
+            }
+        }
+        out
+    }
+
+    /// Start a copy/move with the given conflict policy.
+    fn start_transfer(&mut self, sources: Vec<String>, dest: String, cut: bool, journaled: bool, policy: ConflictPolicy) -> bool {
+        let ctl = self.new_ctl();
+        let opts = OpOptions { verify: self.settings.verify_copy, conflict: policy };
         let job = if cut {
-            OpJob::Move { sources, dest, opts, journaled: true, ctl }
+            OpJob::Move { sources, dest, opts, journaled, ctl }
         } else {
-            OpJob::Copy { sources, dest, opts, journaled: true, ctl }
+            OpJob::Copy { sources, dest, opts, journaled, ctl }
         };
         let started = self.start_op(job);
         if started && cut {
@@ -6936,6 +7216,47 @@ impl App {
             self.clipboard_cut = false;
         }
         started
+    }
+
+    /// Show the conflict dialog, or start the transfer when nothing collides.
+    fn begin_transfer(&mut self, sources: Vec<String>, dest: String, cut: bool, journaled: bool) -> bool {
+        if self.op_running || sources.is_empty() {
+            return false;
+        }
+        let conflicts = Self::conflict_names(&dest, &sources);
+        if !conflicts.is_empty() {
+            self.pending_conflict = Some(PendingConflict { sources, dest: dest.clone(), cut, journaled });
+            let mut panel = Panel::new(PanelKind::Conflict);
+            panel.conflict_names = conflicts;
+            panel.conflict_dest = dest;
+            panel.conflict_cut = cut;
+            self.ui3.panel = Some(panel);
+            self.invalidate();
+            return false;
+        }
+        self.start_transfer(sources, dest, cut, journaled, ConflictPolicy::Rename)
+    }
+
+    /// Apply the conflict dialog choice (`None` = cancel). Returns true when an
+    /// operation started.
+    fn resolve_conflict(&mut self, policy: Option<ConflictPolicy>) -> bool {
+        let Some(pc) = self.pending_conflict.take() else { return false };
+        if self.ui3.panel_kind() == Some(PanelKind::Conflict) {
+            self.ui3.close_panel();
+        }
+        match policy {
+            None => {
+                self.notice = Some("The file action was canceled.".into());
+                self.update_metrics();
+                self.invalidate();
+                false
+            }
+            Some(pol) => {
+                let ok = self.start_transfer(pc.sources, pc.dest, pc.cut, pc.journaled, pol);
+                self.invalidate();
+                ok
+            }
+        }
     }
 
     fn delete_sel(&mut self) -> bool {
@@ -8196,10 +8517,12 @@ impl App {
                 SidebarRowKind::Drive(di) => ("drive", self.sidebar.drives.get(di).map(|x| x.path.clone()).unwrap_or_default()),
                 SidebarRowKind::HeaderCloud => ("cloud_header", String::new()),
                 SidebarRowKind::Cloud(ci) => ("cloud", self.sidebar.cloud.get(ci).map(|x| x.path.clone()).unwrap_or_default()),
-                SidebarRowKind::Network => ("network", "shell:NetworkPlacesFolder".to_string()),
+                SidebarRowKind::Network => ("network", String::new()),
+                SidebarRowKind::MapNetwork => ("map_network", String::new()),
                 SidebarRowKind::NetworkShare(ni) => ("network_share", self.sidebar.network.get(ni).map(|x| x.path.clone()).unwrap_or_default()),
                 SidebarRowKind::RecycleBin => ("recycle_bin", "shell:RecycleBinFolder".to_string()),
                 SidebarRowKind::Updates => ("updates", String::new()),
+                SidebarRowKind::Settings => ("settings", String::new()),
                 SidebarRowKind::VaultHeader => ("vault_header", String::new()),
                 SidebarRowKind::VaultEntry(vi) => ("vault_entry", self.sidebar.vault_entries.get(vi).map(|e| e.id.clone()).unwrap_or_default()),
             };
@@ -8332,6 +8655,21 @@ impl App {
             ",\"op_ms\":{:.2},\"op_files\":{},\"op_files_done\":{},\"op_bytes\":{},\"op_bytes_done\":{},\"op_failed\":{},\"op_skipped\":{},\"op_canceled\":{},\"undoable\":{},\"redoable\":{}",
             self.op_ms, self.op_files, self.op_files_done, self.op_bytes, self.op_bytes_done, self.op_failed, self.op_skipped, self.op_canceled, self.undoable, self.redoable
         );
+        let prog = self.ops_progress.lock().map(|g| g.clone()).unwrap_or_default();
+        let (prog_paused, prog_canceling) = self
+            .ui3
+            .panel
+            .as_ref()
+            .filter(|panel| panel.kind == PanelKind::Progress)
+            .map(|panel| (panel.progress_paused, panel.progress_canceling))
+            .unwrap_or((self.op_paused, false));
+        let _ = write!(
+            s,
+            ",\"progress\":{{\"running\":{},\"paused\":{},\"canceling\":{},\"files_done\":{},\"files_total\":{},\"bytes_done\":{},\"bytes_total\":{},\"current\":",
+            self.op_running, prog_paused, prog_canceling, prog.files_done, prog.files_total, prog.bytes_done, prog.bytes_total
+        );
+        push_json_opt(&mut s, Some(prog.current.as_str()));
+        s.push('}');
         let mut names: Vec<String> = Vec::new();
         if matches!(p.list.load, LoadState::Ready | LoadState::Sorting) {
             let total = p.list.arena.len();
@@ -8343,7 +8681,14 @@ impl App {
         }
         s.push_str(",\"visible_names\":");
         push_json_list(&mut s, &names);
-        let sel_names: Vec<String> = p.list.sel.iter().take(40).map(|&r| p.list.arena.name(r as usize).to_string()).collect();
+        let sel_names: Vec<String> = p
+            .list
+            .sel
+            .iter()
+            .take(40)
+            .filter(|&&r| (r as usize) < p.list.arena.len())
+            .map(|&r| p.list.arena.name(r as usize).to_string())
+            .collect();
         s.push_str(",\"selected_names\":");
         push_json_list(&mut s, &sel_names);
         let miller_folders: Vec<String> = p.miller.iter().map(|m| m.folder.clone()).collect();
@@ -8997,6 +9342,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             window::paint_now(hwnd);
             LRESULT(0)
         }
+        WM_APP_NETWORK => {
+            (*ptr).on_network_done();
+            (*ptr).paint_now();
+            (*ptr).finish_pending(|app| app.paint_now());
+            LRESULT(0)
+        }
         WM_DROPFILES => {
             let hdrop = HDROP(wparam.0 as *mut core::ffi::c_void);
             (*ptr).on_drop_files(hdrop);
@@ -9026,6 +9377,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 (*ptr).on_address_timer();
             } else if wparam.0 == SCHED_TIMER_ID as usize {
                 (*ptr).scheduler_tick();
+            } else if wparam.0 == OP_TIMER_ID as usize {
+                (*ptr).on_op_timer();
             }
             LRESULT(0)
         }
@@ -9303,7 +9656,16 @@ impl App {
 
     /// Open one of the Phase 3 panels; `wait` is set when a background
     /// request must finish before the helper reply is complete.
+    /// True while a modal dialog (Conflict or Progress) owns the overlay.
+    fn modal_panel_open(&self) -> bool {
+        matches!(self.ui3.panel_kind(), Some(PanelKind::Conflict | PanelKind::Progress))
+    }
+
     fn open_panel(&mut self, kind: PanelKind, wait: &mut bool) {
+        if self.modal_panel_open() {
+            self.invalidate();
+            return;
+        }
         match kind {
             PanelKind::Versions => {
                 let path = self.focused_file_path().unwrap_or_default();
@@ -9355,13 +9717,58 @@ impl App {
                 self.ui3.panel = Some(panel);
                 self.sync_sidebar_update();
             }
+            PanelKind::Settings => {
+                self.ui3.panel = Some(Panel::new(PanelKind::Settings));
+                self.refresh_settings_panel();
+            }
+            PanelKind::Conflict | PanelKind::Progress => {}
         }
         self.invalidate();
+    }
+
+    /// Fill the Settings panel rows from the live settings.
+    fn refresh_settings_panel(&mut self) {
+        let onoff = |b: bool| if b { "On".to_string() } else { "Off".to_string() };
+        let theme = match self.settings.theme {
+            ThemeSetting::System => "System (follows Windows)",
+            ThemeSetting::Light => "Light",
+            ThemeSetting::Dark => "Dark",
+        };
+        let view = match self.settings.view {
+            ViewSetting::Details => "Details",
+            ViewSetting::List => "List",
+            ViewSetting::Tiles => "Tiles",
+            ViewSetting::Grid => "Grid (icons)",
+            ViewSetting::Columns => "Miller columns",
+        };
+        let path = self
+            .roaming_dir
+            .as_ref()
+            .map(|d| d.join("settings.toml").to_string_lossy().to_string())
+            .unwrap_or_else(|| "settings.toml".into());
+        let rows = vec![
+            ("Theme".to_string(), theme.to_string()),
+            ("Default view".to_string(), view.to_string()),
+            ("Folders first".to_string(), onoff(self.settings.folders_first)),
+            ("Hidden and system items".to_string(), if self.settings.show_hidden { "Shown".into() } else { "Hidden".into() }),
+            ("Verify copies".to_string(), onoff(self.settings.verify_copy)),
+            ("Warm helper after close".to_string(), onoff(self.settings.helper)),
+            ("Content search".to_string(), onoff(self.settings.content_search)),
+            ("Settings file".to_string(), path),
+        ];
+        if let Some(p) = self.ui3.panel.as_mut() {
+            if p.kind == PanelKind::Settings {
+                p.settings_rows = rows;
+            }
+        }
     }
 
     /// Hotkey entry (F9 Versions, F10 Jobs, F11 Content settings): opens the
     /// panel, or closes it when the same panel is already open.
     fn panel_hotkey(&mut self, kind: PanelKind) {
+        if self.modal_panel_open() {
+            return;
+        }
         if self.ui3.panel_kind() == Some(kind) {
             self.ui3.close_panel();
             self.invalidate();
@@ -9376,6 +9783,9 @@ impl App {
         let Some(view) = self.ui3.build_view() else { return };
         let rects = ui3::panel_rects(&view, self.view_w, self.view_h);
         if !rects.panel.contains(x, y) {
+            if matches!(view.kind, PanelKind::Progress | PanelKind::Conflict) {
+                return;
+            }
             self.ui3.close_panel();
             self.invalidate();
             return;
@@ -9401,6 +9811,9 @@ impl App {
                 PanelKind::Content => false,
                 PanelKind::Updates => false,
                 PanelKind::Rename => false,
+                PanelKind::Settings => false,
+                PanelKind::Conflict => false,
+                PanelKind::Progress => false,
             };
             let row_idx = rects.first_row + i;
             if selectable && row_idx < view.rows.len() && !view.rows[row_idx].header {
@@ -9654,6 +10067,104 @@ impl App {
                 }
                 _ => self.ui3.close_panel(),
             },
+            PanelKind::Settings => {
+                match idx {
+                    0 => {
+                        let next = match self.settings.theme {
+                            ThemeSetting::System => ThemeSetting::Light,
+                            ThemeSetting::Light => ThemeSetting::Dark,
+                            ThemeSetting::Dark => ThemeSetting::System,
+                        };
+                        self.set_theme_setting(next);
+                        self.set_panel_message("Theme saved.");
+                    }
+                    1 => {
+                        let next = match self.settings.view {
+                            ViewSetting::Details => ViewSetting::List,
+                            ViewSetting::List => ViewSetting::Tiles,
+                            ViewSetting::Tiles => ViewSetting::Grid,
+                            ViewSetting::Grid => ViewSetting::Columns,
+                            ViewSetting::Columns => ViewSetting::Details,
+                        };
+                        self.settings.view = next;
+                        self.save_settings();
+                        let vm = match next {
+                            ViewSetting::Details => ViewMode::Details,
+                            ViewSetting::List => ViewMode::List,
+                            ViewSetting::Tiles => ViewMode::Tiles,
+                            ViewSetting::Grid => ViewMode::Grid,
+                            ViewSetting::Columns => ViewMode::Columns,
+                        };
+                        self.set_view(self.focused, vm);
+                        self.set_panel_message("Default view saved.");
+                    }
+                    2 => {
+                        let v = !self.settings.folders_first;
+                        self.set_setting("folders_first", if v { "on" } else { "off" });
+                        self.set_panel_message("Folders-first saved.");
+                    }
+                    3 => {
+                        self.set_hidden(None);
+                        self.set_panel_message("Hidden items setting saved.");
+                    }
+                    4 => {
+                        let v = !self.settings.verify_copy;
+                        self.set_setting("verify_copy", if v { "on" } else { "off" });
+                        self.set_panel_message("Verify copies saved.");
+                    }
+                    5 => {
+                        let v = !self.settings.helper;
+                        self.set_setting("helper", if v { "on" } else { "off" });
+                        self.set_panel_message("Warm helper saved.");
+                    }
+                    _ => {
+                        self.ui3.close_panel();
+                        self.invalidate();
+                        return false;
+                    }
+                }
+                self.refresh_settings_panel();
+            }
+            PanelKind::Conflict => {
+                let policy = match idx {
+                    0 => Some(ConflictPolicy::Replace),
+                    1 => Some(ConflictPolicy::Skip),
+                    2 => Some(ConflictPolicy::Rename),
+                    _ => None,
+                };
+                if self.resolve_conflict(policy) {
+                    wait = true;
+                }
+            }
+            PanelKind::Progress => match idx {
+                0 => {
+                    let paused = self
+                        .ui3
+                        .panel
+                        .as_ref()
+                        .map(|p| p.kind == PanelKind::Progress && !p.progress_paused)
+                        .unwrap_or(false);
+                    if let Some(c) = &self.ops_ctl {
+                        c.set_paused(paused);
+                    }
+                    self.op_paused = paused;
+                    if let Some(p) = self.ui3.panel.as_mut() {
+                        if p.kind == PanelKind::Progress {
+                            p.progress_paused = paused;
+                        }
+                    }
+                }
+                _ => {
+                    if let Some(c) = &self.ops_ctl {
+                        c.cancel();
+                    }
+                    if let Some(p) = self.ui3.panel.as_mut() {
+                        if p.kind == PanelKind::Progress {
+                            p.progress_canceling = true;
+                        }
+                    }
+                }
+            },
             PanelKind::Updates => match idx {
                 0 => {
                     if self.ui3.update.busy {
@@ -9729,11 +10240,21 @@ impl App {
                 self.panel_hotkey(PanelKind::Updates);
             }
             v if v == VK_ESCAPE.0 as u32 => {
-                let armed = self.ui3.panel.as_mut().and_then(|p| p.confirm.take()).is_some();
-                if armed {
-                    self.set_panel_message("");
-                } else {
-                    self.ui3.close_panel();
+                match self.ui3.panel_kind() {
+                    Some(PanelKind::Progress) => {
+                        let _ = self.panel_activate(1);
+                    }
+                    Some(PanelKind::Conflict) => {
+                        let _ = self.panel_activate(3);
+                    }
+                    _ => {
+                        let armed = self.ui3.panel.as_mut().and_then(|p| p.confirm.take()).is_some();
+                        if armed {
+                            self.set_panel_message("");
+                        } else {
+                            self.ui3.close_panel();
+                        }
+                    }
                 }
             }
             v if v == VK_UP.0 as u32 || v == VK_DOWN.0 as u32 => {
@@ -9796,6 +10317,10 @@ impl App {
                     (Some(PanelKind::Rename), _) => {
                         let _ = self.panel_activate(0);
                     }
+                    (Some(PanelKind::Conflict), _) => {
+                        let _ = self.panel_activate(1);
+                    }
+                    (Some(PanelKind::Settings), _) => {}
                     (Some(PanelKind::Vault), _) => {
                         if count > 0 {
                             let _ = self.panel_activate(1);
