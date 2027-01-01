@@ -4,6 +4,19 @@ All notable changes to CoreDir. The project is at version 0.4.0. A 1.0.0
 release is not cut yet: there is no signed package and no clean-VM or 30-minute
 use test (see `docs/status.md`).
 
+## Unreleased — speed pass and in-app Properties panel (1 January 2027, D-113)
+
+Version stays 0.4.0. Request: improve the app in every measured speed category first, then add missing features.
+
+- **ZIP compression:** `COMPRESS` uses a parallel in-memory writer (Deflate level 6, one file per worker, up to 16 threads, stored when Deflate does not help) for sets up to 60,000 entries, 256 MB total and 16 MiB per file; larger sets keep the streaming Deflate level 1 writer. Entries keep the same names, order, folders and Unix attributes; CRC-32 per file; Pause/Cancel are checked during compression and before commit. Helper test on the D-112 200-file data set: 117.9 ms median (was 151.61 ms), 12,478,043 B (was 14,055,176 B; same size as Arke 0.15.2).
+- **ZIP extraction:** unencrypted Stored/Deflated ZIPs use a parallel per-entry extractor (up to 8 workers, one archive handle each, 1 MiB buffers, CRC checked by the zip reader, temp `.coredir-part` then rename, cancel and cleanup; encrypted, other compression methods, ZIP64 and errors fall back to `rarchive`). 1 GiB extracted in 155.99 ms median (was 449.05 ms; 6,882 MB/s); 200-file ZIP 137.06 ms (was 176.63 ms); `7z t` accepted the new archives; all extracted files compared byte for byte.
+- **ZIP listing:** plain single-disk ZIPs read the central directory directly on one handle and follow the `rarchive` entry rules; ZIP64, multi-disk, CP437 names and errors fall back to `rarchive`. 10,000-entry ZIP open 7.67 ms (was 8.44 ms), 101 rows, RAM 14.52 MB.
+- **Copy 10,000 small files:** `CopyFileExW` uses `COPY_FILE_FAIL_IF_EXISTS` inside the fresh temp folder that is renamed at the end; 1,764.07 ms (was 1,829.07 ms; runs 1,733–1,797). The ≤ 800 ms gate target is unchanged and still missed.
+- **In-app Properties panel:** Alt+Enter, the basic menu Properties item and helper `PANEL properties` open a panel with name, path, type, size, folder item count and total bytes (50,000-entry budget), attributes, modified/created time, SHA-256 (files up to 64 MB), download mark and **Unblock** (removes the `Zone.Identifier` stream), **Copy path**, **Windows Properties** (interactive window only) and **Close**; `STATUS.panel` adds `details` (row values). Helper `PROPERTIES` opens the same panel. Test `properties_panel_details_hash_copy_and_unblock`.
+- **Tests:** `cargo test --workspace` exit 0, 0 failed, 1 ignored (`perf_probe`); new Properties test; `compress_progress_pause_resume_cancel` still passes after the parallel writer change.
+- **Not built:** Group by, full network tree, SMB credential prompt for UNC paths in the address bar, partition management, tags/workspaces/Shelf/Photos view, ZIP editing in place, SFTP/WebDAV/FTP, built-in converter (5F), ARM64 and code signing remain missing. The Properties panel was not viewed in an interactive window (helper-tested only).
+- **Raw data:** `bench-results/d113-zip200-coredir.json`, `d113-phase2d-runs.csv`, `d113-copy10k-runs.csv`; the official gate CSVs are untouched.
+
 ## Unreleased — same-PC comparison pass (1 January 2027, D-112)
 
 No app code changed; the version stays 0.4.0.

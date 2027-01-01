@@ -477,10 +477,372 @@ pub fn is_folder_archive(folder: &Path, name: &str) -> bool {
     tail.strip_prefix(" (").and_then(|t| t.strip_suffix(')')).map_or(false, |n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Limits of the parallel in-memory ZIP writer. Files are compressed in
+/// memory on worker threads, so only sets within these limits use it;
+/// larger sets keep the streaming single-thread writer.
+const ZIP_FAST_MAX_FILE: u64 = 16 * 1024 * 1024;
+const ZIP_FAST_MAX_TOTAL: u64 = 256 * 1024 * 1024;
+const ZIP_FAST_MAX_ENTRIES: usize = 60_000;
+/// Deflate level of the parallel writer: smaller archives than level 1 at
+/// much lower wall time (one file per worker).
+const ZIP_FAST_LEVEL: u32 = 6;
+const ZIP_ATTR_FILE: u32 = 0o100644 << 16;
+const ZIP_ATTR_DIR: u32 = 0o040755 << 16;
+
+struct ZipItem {
+    name: String,
+    path: Option<PathBuf>,
+    size: u64,
+    file_seq: usize,
+}
+
+struct ZipPayload {
+    data: Vec<u8>,
+    crc: u32,
+    usize_size: u32,
+    method: u16,
+}
+
+struct ZipRecord {
+    name: String,
+    flags: u16,
+    method: u16,
+    crc: u32,
+    csize: u32,
+    usize_size: u32,
+    offset: u32,
+    external_attrs: u32,
+}
+
+fn zip_flags(name: &str) -> u16 {
+    if name.is_ascii() {
+        0
+    } else {
+        1 << 11
+    }
+}
+
+fn zip_put_u16(out: &mut Vec<u8>, v: u16) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+
+fn zip_put_u32(out: &mut Vec<u8>, v: u32) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+
+/// Local file header of a ZIP entry (sizes and CRC are known up front).
+fn zip_local_header(name: &str, flags: u16, method: u16, crc: u32, csize: u32, usize_size: u32) -> Vec<u8> {
+    let mut h = Vec::with_capacity(30 + name.len());
+    zip_put_u32(&mut h, 0x0403_4b50);
+    zip_put_u16(&mut h, 20);
+    zip_put_u16(&mut h, flags);
+    zip_put_u16(&mut h, method);
+    zip_put_u16(&mut h, 0); // time 00:00:00
+    zip_put_u16(&mut h, 0x0021); // date 1980-01-01, the zip crate default
+    zip_put_u32(&mut h, crc);
+    zip_put_u32(&mut h, csize);
+    zip_put_u32(&mut h, usize_size);
+    zip_put_u16(&mut h, name.len() as u16);
+    zip_put_u16(&mut h, 0);
+    h.extend_from_slice(name.as_bytes());
+    h
+}
+
+fn zip_central_header(r: &ZipRecord) -> Vec<u8> {
+    let mut h = Vec::with_capacity(46 + r.name.len());
+    zip_put_u32(&mut h, 0x0201_4b50);
+    zip_put_u16(&mut h, 0x032E); // made by: Unix, version 4.6
+    zip_put_u16(&mut h, 20);
+    zip_put_u16(&mut h, r.flags);
+    zip_put_u16(&mut h, r.method);
+    zip_put_u16(&mut h, 0);
+    zip_put_u16(&mut h, 0x0021);
+    zip_put_u32(&mut h, r.crc);
+    zip_put_u32(&mut h, r.csize);
+    zip_put_u32(&mut h, r.usize_size);
+    zip_put_u16(&mut h, r.name.len() as u16);
+    zip_put_u16(&mut h, 0); // extra field
+    zip_put_u16(&mut h, 0); // comment
+    zip_put_u16(&mut h, 0); // disk
+    zip_put_u16(&mut h, 0); // internal attributes
+    zip_put_u32(&mut h, r.external_attrs);
+    zip_put_u32(&mut h, r.offset);
+    h.extend_from_slice(r.name.as_bytes());
+    h
+}
+
+/// Collect ZIP entries in the same order and with the same names as
+/// `add_to_zip` (folders as `name/`, children sorted, symlinks skipped).
+fn collect_zip_items(path: &Path, entry: &str, out: &mut Vec<ZipItem>, ctl: Option<&OpControl>) -> Result<(), String> {
+    zip_check(ctl)?;
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        let dir_name = format!("{}/", entry.trim_end_matches('/'));
+        out.push(ZipItem { name: dir_name, path: None, size: 0, file_seq: usize::MAX });
+        let mut children: Vec<_> = fs::read_dir(path)
+            .map_err(|e| format!("Could not read {}: {e}", path.display()))?
+            .filter_map(|r| r.ok())
+            .collect();
+        children.sort_by_key(|c| c.file_name());
+        for child in children {
+            let cname = child.file_name().to_string_lossy().to_string();
+            let centry = format!("{}/{}", entry.trim_end_matches('/'), zip_prefix(&cname));
+            collect_zip_items(&child.path(), &centry, out, ctl)?;
+        }
+        return Ok(());
+    }
+    out.push(ZipItem { name: entry.to_string(), path: Some(path.to_path_buf()), size: meta.len(), file_seq: usize::MAX });
+    Ok(())
+}
+
+/// Collect the entries for the parallel writer, or `None` when the set is
+/// outside its limits (a big file, too much data or too many entries).
+fn collect_zip_sources(folder: &Path, sources: &[String], ctl: Option<&OpControl>) -> Result<Option<Vec<ZipItem>>, String> {
+    let mut items = Vec::new();
+    for name in sources {
+        zip_check(ctl)?;
+        let src = folder.join(name);
+        if fs::symlink_metadata(&src).is_err() {
+            return Err(format!("{name} no longer exists"));
+        }
+        let entry = zip_prefix(name);
+        collect_zip_items(&src, &entry, &mut items, ctl)?;
+        if items.len() > ZIP_FAST_MAX_ENTRIES || items.iter().any(|it| it.size > ZIP_FAST_MAX_FILE) {
+            return Ok(None);
+        }
+    }
+    Ok(Some(items))
+}
+
+/// Write a ZIP on a worker pool: each file is read and deflated in memory on
+/// a worker thread (level 6, stored when deflate does not help), while the
+/// main thread writes headers and data in entry order. Files smaller than
+/// 4 GiB and fewer than 60,000 entries need no ZIP64 records.
+fn write_zip_fast(
+    tmp: &Path,
+    items: &mut [ZipItem],
+    ctl: Option<&OpControl>,
+    totals: (u64, u64),
+    progress: &dyn Fn(OpProgress),
+) -> Result<ZipStats, String> {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let mut files: Vec<(usize, PathBuf)> = Vec::new();
+    for (item_idx, it) in items.iter_mut().enumerate() {
+        if let Some(p) = &it.path {
+            it.file_seq = files.len();
+            files.push((item_idx, p.clone()));
+        }
+    }
+    let items: &[ZipItem] = items;
+    let raw = File::options()
+        .write(true)
+        .create_new(true)
+        .open(tmp)
+        .map_err(|e| format!("Could not create the archive: {e}"))?;
+    let mut out = std::io::BufWriter::with_capacity(1024 * 1024, raw);
+    let mut stats = ZipStats::default();
+    let mut records: Vec<ZipRecord> = Vec::with_capacity(items.len());
+    let mut offset: u64 = 0;
+    let mut first_err: Option<String> = None;
+    let stop = AtomicBool::new(false);
+    let (tx, rx) = std::sync::mpsc::channel::<(usize, Result<ZipPayload, String>)>();
+    let next = AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 16).min(files.len().max(1));
+    std::thread::scope(|scope| {
+        if !files.is_empty() {
+            for _ in 0..threads {
+                let tx = tx.clone();
+                let next = &next;
+                let stop = &stop;
+                let files = &files;
+                let items = items;
+                scope.spawn(move || loop {
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    if let Err(e) = zip_check(ctl) {
+                        let _ = tx.send((usize::MAX, Err(e)));
+                        break;
+                    }
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= files.len() {
+                        break;
+                    }
+                    let (item_idx, path) = &files[i];
+                    let entry = &items[*item_idx].name;
+                    let data = match fs::read(path) {
+                        Ok(d) => d,
+                        Err(e) => {
+                            let _ = tx.send((i, Err(format!("Could not read {}: {e}", path.display()))));
+                            break;
+                        }
+                    };
+                    let crc = crc32fast::hash(&data);
+                    let usize_size = data.len() as u32;
+                    let (payload, method) = if data.is_empty() {
+                        (Vec::new(), 0u16)
+                    } else {
+                        let mut enc = flate2::write::DeflateEncoder::new(
+                            Vec::with_capacity(data.len() / 2 + 64),
+                            flate2::Compression::new(ZIP_FAST_LEVEL),
+                        );
+                        if let Err(e) = enc.write_all(&data) {
+                            let _ = tx.send((i, Err(format!("Could not compress {entry}: {e}"))));
+                            break;
+                        }
+                        match enc.finish() {
+                            Ok(c) if c.len() < data.len() => (c, 8u16),
+                            Ok(_) => (data, 0u16),
+                            Err(e) => {
+                                let _ = tx.send((i, Err(format!("Could not compress {entry}: {e}"))));
+                                break;
+                            }
+                        }
+                    };
+                    if let Err(e) = zip_check(ctl) {
+                        let _ = tx.send((usize::MAX, Err(e)));
+                        break;
+                    }
+                    if tx.send((i, Ok(ZipPayload { data: payload, crc, usize_size, method }))).is_err() {
+                        break;
+                    }
+                });
+            }
+        }
+        drop(tx);
+        let mut pending: std::collections::BTreeMap<usize, ZipPayload> = std::collections::BTreeMap::new();
+        for it in items.iter() {
+            if let Err(e) = zip_check(ctl) {
+                first_err = Some(e);
+                break;
+            }
+            if it.path.is_none() {
+                let flags = zip_flags(&it.name);
+                let h = zip_local_header(&it.name, flags, 0, 0, 0, 0);
+                if let Err(e) = out.write_all(&h) {
+                    first_err = Some(format!("Could not write {}: {e}", it.name));
+                    break;
+                }
+                records.push(ZipRecord {
+                    name: it.name.clone(),
+                    flags,
+                    method: 0,
+                    crc: 0,
+                    csize: 0,
+                    usize_size: 0,
+                    offset: offset as u32,
+                    external_attrs: ZIP_ATTR_DIR,
+                });
+                offset += h.len() as u64;
+                stats.folders += 1;
+                continue;
+            }
+            let seq = it.file_seq;
+            while !pending.contains_key(&seq) {
+                match rx.recv() {
+                    Ok((usize::MAX, Err(e))) => {
+                        first_err = Some(e);
+                        break;
+                    }
+                    Ok((s, Ok(p))) => {
+                        pending.insert(s, p);
+                    }
+                    Ok((_, Err(e))) => {
+                        first_err = Some(e);
+                        break;
+                    }
+                    Err(_) => {
+                        first_err = Some("Could not compress the files".into());
+                        break;
+                    }
+                }
+            }
+            if first_err.is_some() {
+                break;
+            }
+            if let Err(e) = zip_check(ctl) {
+                first_err = Some(e);
+                break;
+            }
+            let p = pending.remove(&seq).unwrap();
+            let flags = zip_flags(&it.name);
+            let csize = p.data.len() as u32;
+            let h = zip_local_header(&it.name, flags, p.method, p.crc, csize, p.usize_size);
+            if let Err(e) = out.write_all(&h).and_then(|_| out.write_all(&p.data)) {
+                first_err = Some(format!("Could not write {}: {e}", it.name));
+                break;
+            }
+            records.push(ZipRecord {
+                name: it.name.clone(),
+                flags,
+                method: p.method,
+                crc: p.crc,
+                csize,
+                usize_size: p.usize_size,
+                offset: offset as u32,
+                external_attrs: ZIP_ATTR_FILE,
+            });
+            offset += h.len() as u64 + p.data.len() as u64;
+            stats.files += 1;
+            stats.bytes_in += p.usize_size as u64;
+            progress(OpProgress {
+                files_total: totals.0,
+                files_done: stats.files as u64,
+                bytes_total: totals.1,
+                bytes_done: stats.bytes_in.min(totals.1),
+                current: it.name.clone(),
+            });
+        }
+        stop.store(true, Ordering::Relaxed);
+        if first_err.is_none() {
+            if let Err(e) = zip_check(ctl) {
+                first_err = Some(e);
+            }
+        }
+        if first_err.is_none() {
+            let cd_start = offset;
+            for r in &records {
+                let h = zip_central_header(r);
+                if let Err(e) = out.write_all(&h) {
+                    first_err = Some(format!("Could not finish the archive: {e}"));
+                    break;
+                }
+                offset += h.len() as u64;
+            }
+            if first_err.is_none() {
+                let cd_size = offset - cd_start;
+                let count = records.len() as u16;
+                let mut eocd = Vec::with_capacity(22);
+                zip_put_u32(&mut eocd, 0x0605_4b50);
+                zip_put_u16(&mut eocd, 0);
+                zip_put_u16(&mut eocd, 0);
+                zip_put_u16(&mut eocd, count);
+                zip_put_u16(&mut eocd, count);
+                zip_put_u32(&mut eocd, cd_size as u32);
+                zip_put_u32(&mut eocd, cd_start as u32);
+                zip_put_u16(&mut eocd, 0);
+                if let Err(e) = out.write_all(&eocd) {
+                    first_err = Some(format!("Could not finish the archive: {e}"));
+                }
+            }
+        }
+    });
+    if let Some(e) = first_err {
+        return Err(e);
+    }
+    let raw = out.into_inner().map_err(|e| format!("Could not save the archive: {}", e.error()))?;
+    raw.sync_all().map_err(|e| format!("Could not save the archive: {e}"))?;
+    Ok(stats)
+}
+
 /// Zip `sources` (file names inside `folder`) into `dest`. The archive is
 /// written to a temporary file and moved into place at the end, so a failed
 /// or cancelled run never leaves a half archive under the final name.
-/// Deflate level 1: fast, close to normal-size archives.
+/// Many small files: parallel worker threads, Deflate level 6; larger sets:
+/// streaming Deflate level 1.
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn compress_to_zip(folder: &Path, sources: &[String], dest: &Path) -> Result<ZipStats, String> {
     compress_to_zip_ctl(folder, sources, dest, None, &|_| {})
@@ -514,6 +876,23 @@ pub fn compress_to_zip_ctl(
     tmp.push(".coredir-part");
     let tmp = PathBuf::from(tmp);
     let _ = fs::remove_file(&tmp);
+    // Parallel in-memory writer for sets within its limits.
+    let fast_items = if totals.1 <= ZIP_FAST_MAX_TOTAL && totals.0 <= ZIP_FAST_MAX_ENTRIES as u64 {
+        collect_zip_sources(folder, sources, ctl)?
+    } else {
+        None
+    };
+    if let Some(mut items) = fast_items {
+        let mut stats = write_zip_fast(&tmp, &mut items, ctl, totals, progress).inspect_err(|_| {
+            let _ = fs::remove_file(&tmp);
+        })?;
+        if let Err(e) = fs::rename(&tmp, dest) {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("Could not save the archive: {e}"));
+        }
+        stats.zip_bytes = fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
+        return Ok(stats);
+    }
     let file = File::options().write(true).create_new(true).open(&tmp).map_err(|e| format!("Could not create the archive: {e}"))?;
     let opts = zip::write::FileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)

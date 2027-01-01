@@ -759,3 +759,76 @@ fn crate_date() -> String {
     }
     format!("{y:04}-{m:02}-{d:02}")
 }
+
+#[test]
+fn properties_panel_details_hash_copy_and_unblock() {
+    let rows_of = |st: &Value| -> Vec<String> {
+        st["panel"]["rows"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default()
+    };
+    let details_of = |st: &Value| -> Vec<String> {
+        st["panel"]["details"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default()
+    };
+    let td = TempDir::new("props");
+    let local = td.dir.clone();
+    let folder = local.join("work");
+    std::fs::create_dir_all(&folder).unwrap();
+    let fname = format!("coredir-props-{}.txt", std::process::id());
+    let file = folder.join(&fname);
+    std::fs::write(&file, b"hello properties\n").unwrap();
+    // Download mark (alternate data stream) on a controlled file only.
+    let ads = format!("{}:Zone.Identifier", file.display());
+    std::fs::write(&ads, b"[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+    assert!(std::fs::metadata(&ads).is_ok(), "test setup: Zone.Identifier missing");
+
+    let mut h = Helper::start(&local);
+    let ready = h.recv("ready");
+    assert_eq!(ready["event"].as_str(), Some("ready"), "{ready}");
+    let _ = h.open(&folder);
+    let st = h.cmd(&format!("SELECT {fname}"));
+    assert!(selected(&st).iter().any(|s| s == &fname), "select the file first: {st}");
+
+    let st = h.cmd("PANEL properties");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("properties"), "{st}");
+    let rows = rows_of(&st);
+    let details = details_of(&st);
+    let find = |label: &str| -> String {
+        let i = rows.iter().position(|r| r == label).unwrap_or_else(|| panic!("row {label} missing: {rows:?}"));
+        details.get(i).cloned().unwrap_or_default()
+    };
+    assert_eq!(find("Name"), fname, "{st}");
+    assert_eq!(find("Path"), file.to_string_lossy().to_string(), "{st}");
+    assert_eq!(find("Type"), "File (TXT)", "{st}");
+    assert_eq!(find("Size"), "17 B", "{st}");
+    assert_eq!(find("SHA-256"), "9cb67105fca5c3968ef0020742b0eac38d3e9901b09a78cab304f520b6237156", "{st}");
+    assert!(find("Blocked").starts_with("Yes"), "download mark must be shown: {st}");
+    assert!(find("Attributes").contains("Archive") || find("Attributes") == "Normal", "{st}");
+    let buttons: Vec<String> = st["panel"]["buttons"].as_array().unwrap().iter().filter_map(|v| v.as_str().map(String::from)).collect();
+    assert_eq!(buttons, vec!["Windows Properties", "Copy path", "Unblock", "Close"], "{st}");
+
+    // Copy path: helper mode reports the path in the message (no clipboard use).
+    let st = h.cmd("PANELCLICK 1");
+    let msg = st["panel"]["message"].as_str().unwrap_or_default();
+    assert!(msg.contains(&file.to_string_lossy().to_string()), "Copy path message: {st}");
+    // Unblock removes the Zone.Identifier stream and refreshes the rows.
+    let st = h.cmd("PANELCLICK 2");
+    assert_eq!(st["panel"]["message"].as_str(), Some("Unblocked."), "{st}");
+    assert!(std::fs::metadata(&ads).is_err(), "Zone.Identifier must be gone after Unblock");
+    let st = h.status();
+    let rows = rows_of(&st);
+    let details = details_of(&st);
+    let i = rows.iter().position(|r| r == "Blocked").expect("Blocked row");
+    assert_eq!(details.get(i).map(String::as_str), Some("No"), "Blocked must be No after Unblock: {st}");
+    let st = h.cmd("PANELCLICK 2");
+    assert_eq!(st["panel"]["message"].as_str(), Some("This item is not blocked."), "{st}");
+    // Windows Properties opens only in the interactive window.
+    let st = h.cmd("PANELCLICK 0");
+    assert!(st["panel"]["message"].as_str().unwrap_or_default().contains("helper mode"), "{st}");
+    let st = h.cmd("PANELCLICK 3");
+    assert!(st["panel"].is_null(), "Close should close the Properties panel: {st}");
+}

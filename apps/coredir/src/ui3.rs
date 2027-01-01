@@ -51,6 +51,8 @@ pub enum PanelKind {
     MapNetwork,
     /// In-app Control Panel launcher (D-111).
     ControlPanel,
+    /// In-app Properties panel: details, folder size, SHA-256, unblock.
+    Properties,
 }
 
 impl PanelKind {
@@ -67,6 +69,7 @@ impl PanelKind {
             "home" => Some(PanelKind::Home),
             "mapnetwork" | "map-network" | "mapdrive" | "networkdrive" => Some(PanelKind::MapNetwork),
             "controlpanel" | "control-panel" | "control" => Some(PanelKind::ControlPanel),
+            "properties" | "property" | "props" => Some(PanelKind::Properties),
             _ => None,
         }
     }
@@ -86,6 +89,7 @@ impl PanelKind {
             PanelKind::Home => "home",
             PanelKind::MapNetwork => "mapnetwork",
             PanelKind::ControlPanel => "controlpanel",
+            PanelKind::Properties => "properties",
         }
     }
 }
@@ -231,6 +235,9 @@ pub struct Panel {
     pub progress_bytes_total: u64,
     pub progress_paused: bool,
     pub progress_canceling: bool,
+    /// Properties panel: target path and label/value rows.
+    pub prop_path: String,
+    pub prop_rows: Vec<(String, String)>,
 }
 
 impl Panel {
@@ -258,6 +265,8 @@ impl Panel {
             progress_bytes_total: 0,
             progress_paused: false,
             progress_canceling: false,
+            prop_path: String::new(),
+            prop_rows: Vec::new(),
         }
     }
 
@@ -286,6 +295,8 @@ impl Panel {
             progress_bytes_total: 0,
             progress_paused: false,
             progress_canceling: false,
+            prop_path: String::new(),
+            prop_rows: Vec::new(),
         }
     }
 
@@ -313,6 +324,8 @@ impl Panel {
             progress_bytes_total: 0,
             progress_paused: false,
             progress_canceling: false,
+            prop_path: String::new(),
+            prop_rows: Vec::new(),
         }
     }
 }
@@ -1439,6 +1452,32 @@ impl Ui3 {
                     footer: "Tab: next field \u{00B7} Enter: next field / Connect on the last field \u{00B7} Esc: close".into(),
                 })
             }
+            PanelKind::Properties => {
+                let rows: Vec<PanelRow> = if p.prop_rows.is_empty() {
+                    vec![PanelRow { label: "Select a file or folder to see its properties.".into(), detail: String::new(), selected: false, header: true }]
+                } else {
+                    p.prop_rows
+                        .iter()
+                        .map(|(label, detail)| PanelRow { label: label.clone(), detail: detail.clone(), selected: false, header: false })
+                        .collect()
+                };
+                Some(PanelView {
+                    progress: None,
+                    kind: PanelKind::Properties,
+                    title: "Properties".into(),
+                    subtitle: "File or folder details · SHA-256 · unblock".into(),
+                    rows,
+                    buttons: vec![
+                        PanelButton { label: "Windows Properties".into(), primary: false },
+                        PanelButton { label: "Copy path".into(), primary: false },
+                        PanelButton { label: "Unblock".into(), primary: false },
+                        PanelButton { label: "Close".into(), primary: false },
+                    ],
+                    inputs: Vec::new(),
+                    message: if p.message.is_empty() { None } else { Some(p.message.clone()) },
+                    footer: "Windows Properties opens the system dialog · Copy path copies the full path · Unblock removes the download mark · Esc: close".into(),
+                })
+            }
             PanelKind::ControlPanel => {
                 let rows: Vec<PanelRow> = CONTROL_ITEMS
                     .iter()
@@ -1524,6 +1563,7 @@ impl Ui3 {
         };
         let view = self.build_view();
         let rows: Vec<String> = view.as_ref().map(|v| v.rows.iter().map(|r| r.label.clone()).collect()).unwrap_or_default();
+        let details: Vec<String> = view.as_ref().map(|v| v.rows.iter().map(|r| r.detail.clone()).collect()).unwrap_or_default();
         let buttons: Vec<String> = view.as_ref().map(|v| v.buttons.iter().map(|b| b.label.clone()).collect()).unwrap_or_default();
         let fields: Vec<String> = p
             .inputs
@@ -1545,6 +1585,7 @@ impl Ui3 {
             "kind_sel": JOB_KINDS[p.kind_sel.min(2)],
             "title": view.as_ref().map(|v| v.title.clone()).unwrap_or_default(),
             "rows": rows,
+            "details": details,
             "buttons": buttons,
             "message": p.message,
             "confirm": p.confirm,

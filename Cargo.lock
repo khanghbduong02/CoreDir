@@ -278,7 +278,10 @@ dependencies = [
  "coredir-update",
  "coredir-vault",
  "coredir-versions",
+ "crc32fast",
+ "flate2",
  "serde_json",
+ "sha2 0.10.9",
  "windows",
  "windows-core",
  "zip",
@@ -289,6 +292,7 @@ name = "coredir-archive"
 version = "0.4.0"
 dependencies = [
  "coredir-core",
+ "crc32fast",
  "flate2",
  "rarchive",
  "tar",

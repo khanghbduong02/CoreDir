@@ -3584,9 +3584,8 @@ impl App {
             }
             Command::Properties => {
                 self.pending = None;
-                if self.interactive {
-                    self.show_properties();
-                }
+                let mut wait = false;
+                self.open_panel(PanelKind::Properties, &mut wait);
                 HelperReply::Status
             }
             Command::OpenNew => {
@@ -5117,8 +5116,9 @@ impl App {
                 return;
             }
             if vk == VK_RETURN.0 as u32 {
-                // Alt+Enter: Properties for the focused item.
-                self.show_properties();
+                // Alt+Enter: in-app Properties for the focused item.
+                let mut wait = false;
+                self.open_panel(PanelKind::Properties, &mut wait);
                 return;
             }
             return;
@@ -6397,7 +6397,11 @@ impl App {
             6 => {
                 let _ = self.delete_sel();
             }
-            7 => self.show_properties(),
+            7 => {
+                let mut wait = false;
+                self.open_panel(PanelKind::Properties, &mut wait);
+                let _ = wait;
+            }
             8 => {
                 let _ = self.new_folder(pi);
             }
@@ -7181,9 +7185,17 @@ impl App {
         if target.is_empty() {
             return;
         }
+        self.open_windows_properties(&target);
+    }
+
+    /// Open the Windows system Properties dialog for `target`.
+    fn open_windows_properties(&mut self, target: &str) {
+        if target.is_empty() {
+            return;
+        }
         unsafe {
             let verb = window::wide("properties");
-            let file = window::wide(&target);
+            let file = window::wide(target);
             let mut info = SHELLEXECUTEINFOW::default();
             info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
             info.fMask = SEE_MASK_INVOKEIDLIST;
@@ -9927,6 +9939,18 @@ impl App {
             PanelKind::ControlPanel => {
                 self.ui3.panel = Some(Panel::new(PanelKind::ControlPanel));
             }
+            PanelKind::Properties => {
+                let target = self.menu_target();
+                let mut panel = Panel::new(PanelKind::Properties);
+                if target.is_empty() {
+                    panel.message = "Select a file or folder to see its properties.".into();
+                } else {
+                    panel.prop_path = target.clone();
+                    panel.prop_rows = properties_rows(&target);
+                    panel.message = "Read-only view. Use Windows Properties for the full system dialog.".into();
+                }
+                self.ui3.panel = Some(panel);
+            }
             PanelKind::Conflict | PanelKind::Progress => {}
         }
         self.invalidate();
@@ -10071,6 +10095,7 @@ impl App {
                 PanelKind::Home => !self.ui3.home_rows.is_empty(),
                 PanelKind::MapNetwork => false,
                 PanelKind::ControlPanel => true,
+                PanelKind::Properties => false,
             };
             let row_idx = rects.first_row + i;
             if selectable && row_idx < view.rows.len() && !view.rows[row_idx].header {
@@ -10558,6 +10583,52 @@ impl App {
                 }
                 _ => self.ui3.close_panel(),
             },
+            PanelKind::Properties => {
+                let target = self.ui3.panel.as_ref().map(|p| p.prop_path.clone()).unwrap_or_default();
+                match idx {
+                    0 => {
+                        if target.is_empty() {
+                            self.set_panel_message("Select a file or folder first.");
+                        } else if self.interactive {
+                            self.open_windows_properties(&target);
+                            self.set_panel_message("Opened the Windows Properties dialog.");
+                        } else {
+                            self.set_panel_message("Windows Properties needs the window; it was not opened in helper mode.");
+                        }
+                    }
+                    1 => {
+                        if target.is_empty() {
+                            self.set_panel_message("Select a file or folder first.");
+                        } else if self.interactive {
+                            if shellglue::set_clipboard_text(self.hwnd, &target) {
+                                self.set_panel_message(&format!("Copied path: {target}"));
+                            } else {
+                                self.set_panel_message("The clipboard could not be set.");
+                            }
+                        } else {
+                            self.set_panel_message(&format!("Path: {target}"));
+                        }
+                    }
+                    2 => {
+                        if target.is_empty() {
+                            self.set_panel_message("Select a file or folder first.");
+                        } else {
+                            match unblock_path(&target) {
+                                Ok(true) => {
+                                    let rows = properties_rows(&target);
+                                    if let Some(p) = self.ui3.panel.as_mut() {
+                                        p.prop_rows = rows;
+                                    }
+                                    self.set_panel_message("Unblocked.");
+                                }
+                                Ok(false) => self.set_panel_message("This item is not blocked."),
+                                Err(e) => self.set_panel_message(&format!("Unblock: {e}")),
+                            }
+                        }
+                    }
+                    _ => self.ui3.close_panel(),
+                }
+            }
             PanelKind::ControlPanel => match idx {
                 0 => {
                     let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
@@ -10744,6 +10815,7 @@ impl App {
                         let _ = self.panel_activate(1);
                     }
                     (Some(PanelKind::Settings), _) => {}
+                    (Some(PanelKind::Properties), _) => {}
                     (Some(PanelKind::Vault), _) => {
                         if count > 0 {
                             let _ = self.panel_activate(1);
@@ -11241,9 +11313,163 @@ impl App {
     }
 }
 
+/// Largest file for which the Properties panel computes SHA-256 inline.
+const PROP_HASH_LIMIT: u64 = 64 * 1024 * 1024;
+/// Entry budget of the folder size summary in the Properties panel.
+const PROP_FOLDER_BUDGET: usize = 50_000;
+
+/// Label/value rows of the in-app Properties panel for `path` (a file or a
+/// folder). A folder gets an item count and a total size with an entry budget
+/// so a huge tree cannot freeze the window.
+fn properties_rows(path: &str) -> Vec<(String, String)> {
+    use std::os::windows::fs::MetadataExt;
+    let mut rows: Vec<(String, String)> = Vec::new();
+    let p = Path::new(path);
+    let meta = match std::fs::symlink_metadata(p) {
+        Ok(m) => m,
+        Err(e) => {
+            rows.push(("Error".into(), format!("Cannot read this item: {e}")));
+            return rows;
+        }
+    };
+    let name = p.file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string();
+    let is_dir = meta.is_dir();
+    rows.push(("Name".into(), name));
+    rows.push(("Path".into(), path.to_string()));
+    let kind = if is_dir {
+        "Folder".to_string()
+    } else {
+        match p.extension().and_then(|s| s.to_str()) {
+            Some(ext) if !ext.is_empty() => format!("File ({})", ext.to_ascii_uppercase()),
+            _ => "File".to_string(),
+        }
+    };
+    rows.push(("Type".into(), kind));
+    rows.push(("Size".into(), ui3::size_text(meta.len())));
+    if is_dir {
+        let mut budget = PROP_FOLDER_BUDGET;
+        let (files, dirs, bytes, complete) = folder_summary(p, &mut budget);
+        let more = if complete { "" } else { " (stopped at the entry limit)" };
+        rows.push(("Contains".into(), format!("{files} file(s), {dirs} folder(s){more}")));
+        rows.push(("Total size".into(), format!("{}{more}", ui3::size_text(bytes))));
+    }
+    let a = meta.file_attributes();
+    let mut names: Vec<&str> = Vec::new();
+    if a & 0x1 != 0 {
+        names.push("Read-only");
+    }
+    if a & 0x2 != 0 {
+        names.push("Hidden");
+    }
+    if a & 0x4 != 0 {
+        names.push("System");
+    }
+    if a & 0x10 != 0 {
+        names.push("Directory");
+    }
+    if a & 0x20 != 0 {
+        names.push("Archive");
+    }
+    if a & 0x400 != 0 {
+        names.push("Reparse point");
+    }
+    rows.push(("Attributes".into(), if names.is_empty() { "Normal".into() } else { names.join(", ") }));
+    if let Ok(t) = meta.modified() {
+        if let Ok(d) = t.duration_since(std::time::UNIX_EPOCH) {
+            rows.push(("Modified".into(), ui3::fmt_time(d.as_secs())));
+        }
+    }
+    if let Ok(t) = meta.created() {
+        if let Ok(d) = t.duration_since(std::time::UNIX_EPOCH) {
+            rows.push(("Created".into(), ui3::fmt_time(d.as_secs())));
+        }
+    }
+    if is_dir {
+        rows.push(("SHA-256".into(), "Not available for folders".into()));
+    } else if meta.len() > PROP_HASH_LIMIT {
+        rows.push(("SHA-256".into(), format!("Not computed (file is over {})", ui3::size_text(PROP_HASH_LIMIT))));
+    } else {
+        let value = match sha256_file(p) {
+            Ok(h) => h,
+            Err(e) => format!("Cannot read the file: {e}"),
+        };
+        rows.push(("SHA-256".into(), value));
+    }
+    if !is_dir {
+        rows.push(("Blocked".into(), if is_blocked(path) { "Yes (downloaded from the internet)".into() } else { "No".into() }));
+    }
+    rows
+}
+
+/// Recursive item count and byte total with an entry budget.
+fn folder_summary(dir: &Path, budget: &mut usize) -> (u64, u64, u64, bool) {
+    let mut files = 0u64;
+    let mut dirs = 0u64;
+    let mut bytes = 0u64;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            if *budget == 0 {
+                return (files, dirs, bytes, false);
+            }
+            *budget -= 1;
+            let p = e.path();
+            let Ok(m) = std::fs::symlink_metadata(&p) else { continue };
+            if m.file_type().is_symlink() {
+                continue;
+            }
+            if m.is_dir() {
+                dirs += 1;
+                stack.push(p);
+            } else {
+                files += 1;
+                bytes += m.len();
+            }
+        }
+    }
+    (files, dirs, bytes, true)
+}
+
+/// Lower-case hex SHA-256 of a file, read in 1 MiB chunks.
+fn sha256_file(path: &Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1024 * 1024];
+    loop {
+        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn zone_stream_path(path: &str) -> String {
+    format!("{path}:Zone.Identifier")
+}
+
+fn is_blocked(path: &str) -> bool {
+    std::fs::metadata(zone_stream_path(path)).is_ok()
+}
+
+/// Remove the Zone.Identifier stream: `Ok(true)` when it existed.
+fn unblock_path(path: &str) -> Result<bool, String> {
+    match std::fs::remove_file(zone_stream_path(path)) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
 
     #[test]
     fn parse_command_1c_verbs() {

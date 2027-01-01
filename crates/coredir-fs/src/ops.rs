@@ -904,7 +904,9 @@ fn copy_small_direct(task: &FileCopy, verify: bool, ctl: &OpControl) -> Result<(
     }
     let a = wide(&task.src);
     let b = wide(&task.temp);
-    if let Err(e) = unsafe { CopyFileExW(PCWSTR(a.as_ptr()), PCWSTR(b.as_ptr()), None, None, None, 0) } {
+    // COPY_FILE_FAIL_IF_EXISTS: the temp folder is fresh, so the destination
+    // never exists; this skips the replace check inside CopyFileEx.
+    if let Err(e) = unsafe { CopyFileExW(PCWSTR(a.as_ptr()), PCWSTR(b.as_ptr()), None, None, None, 1) } {
         let _ = remove_any(&task.temp);
         return Err(format!("Cannot copy {}: {}", short_path(&task.src), win_err(e)));
     }

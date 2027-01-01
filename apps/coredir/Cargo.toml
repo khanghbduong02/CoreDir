@@ -50,6 +50,9 @@ windows = { workspace = true, features = [
 ] }
 windows-core = "0.58"
 zip = { version = "0.6", default-features = false, features = ["deflate"] }
+flate2 = "1"
+crc32fast = "1"
+sha2 = "0.10"
 
 [dev-dependencies]
 

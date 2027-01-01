@@ -210,6 +210,9 @@ fn ra_raw_entries(ar: &rarchive::Archive, limit: usize) -> (Vec<RawEntry>, usize
     let total = all.len();
     let mut out = Vec::with_capacity(total.min(limit));
     let mut truncated = false;
+    // ZIP stores MS-DOS local time; one Win32 conversion per distinct stamp
+    // (most archives have a few) keeps a 10,000-entry list fast.
+    let mut dos_cache: std::collections::HashMap<u32, u64> = std::collections::HashMap::new();
     for e in all {
         if out.len() >= limit {
             truncated = true;
@@ -224,7 +227,7 @@ fn ra_raw_entries(ar: &rarchive::Archive, limit: usize) -> (Vec<RawEntry>, usize
         }
         let mtime = match e.mtime {
             Some(t) => system_time_to_filetime(t),
-            None => e.dos_time.map(dos_time_to_filetime).unwrap_or(0),
+            None => e.dos_time.map(|d| *dos_cache.entry(d).or_insert_with(|| dos_time_to_filetime(d))).unwrap_or(0),
         };
         // ZIP external attributes put Unix mode in the high 16 bits; keep the
         // read-only bit when the low DOS attribute byte says so.
@@ -245,6 +248,190 @@ fn ra_raw_entries(ar: &rarchive::Archive, limit: usize) -> (Vec<RawEntry>, usize
         out.push(RawEntry { name, is_dir: e.is_dir, size: if e.is_dir { 0 } else { e.size }, mtime, attrs });
     }
     (out, total, truncated)
+}
+
+fn zip_u16(b: &[u8], i: usize) -> u16 {
+    u16::from_le_bytes([b[i], b[i + 1]])
+}
+
+fn zip_u32(b: &[u8], i: usize) -> u32 {
+    u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+}
+
+fn zip_u64(b: &[u8], i: usize) -> u64 {
+    u64::from_le_bytes(b[i..i + 8].try_into().unwrap())
+}
+
+/// Fast listing of a plain single-disk ZIP: read the central directory on one
+/// handle and follow the same entry rules as `rarchive` (names, folders,
+/// links, times, attributes). Returns `None` for anything outside that case
+/// (ZIP64, multi-disk, CP437 names, malformed records) so the caller falls
+/// back to `rarchive`.
+fn zip_raw_entries(archive: &str, limit: usize) -> Option<(Vec<RawEntry>, usize, bool)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = File::open(archive).ok()?;
+    let len = f.seek(SeekFrom::End(0)).ok()?;
+    if len < 22 {
+        return None;
+    }
+    // End record: 22 bytes plus a comment of up to 64 KiB at the very end.
+    let tail_len = len.min(22 + 0xFFFF + 20);
+    let mut tail = vec![0u8; tail_len as usize];
+    f.seek(SeekFrom::Start(len - tail_len)).ok()?;
+    f.read_exact(&mut tail).ok()?;
+    let at = (0..tail.len().saturating_sub(21)).rev().find(|&i| {
+        zip_u32(&tail, i) == 0x0605_4b50 && i + 22 + zip_u16(&tail, i + 20) as usize <= tail.len()
+    })?;
+    let e = &tail[at..];
+    if at >= 20 && zip_u32(&tail, at - 20) == 0x0706_4b50 {
+        return None; // ZIP64 end record: rarchive handles it
+    }
+    if zip_u16(e, 4) != 0 || zip_u16(e, 6) != 0 {
+        return None; // multi-disk archive
+    }
+    let count = zip_u16(e, 10) as u64;
+    let cd_size = zip_u32(e, 12) as u64;
+    let cd_offset = zip_u32(e, 16) as u64;
+    let eocd_pos = len - tail_len + at as u64;
+    let shift = eocd_pos.checked_sub(cd_offset + cd_size).unwrap_or(0);
+    let start = cd_offset + shift;
+    if cd_size > len || count > cd_size / 46 + 1 || start.checked_add(cd_size)? > len {
+        return None;
+    }
+    let mut cd = vec![0u8; cd_size as usize];
+    f.seek(SeekFrom::Start(start)).ok()?;
+    f.read_exact(&mut cd).ok()?;
+    // First pass: count the central directory records.
+    let mut total = 0usize;
+    let mut i = 0usize;
+    while i + 46 <= cd.len() && zip_u32(&cd, i) == 0x0201_4b50 {
+        let rec = 46 + zip_u16(&cd, i + 28) as usize + zip_u16(&cd, i + 30) as usize + zip_u16(&cd, i + 32) as usize;
+        if i + rec > cd.len() {
+            return None;
+        }
+        i += rec;
+        total += 1;
+    }
+    let mut out: Vec<RawEntry> = Vec::with_capacity(total.min(limit));
+    let mut dos_cache: std::collections::HashMap<u32, u64> = std::collections::HashMap::new();
+    let mut truncated = false;
+    let mut i = 0usize;
+    while i + 46 <= cd.len() && zip_u32(&cd, i) == 0x0201_4b50 {
+        let h = &cd[i..];
+        let made_by = zip_u16(h, 4);
+        let flags = zip_u16(h, 8);
+        let mut size = zip_u32(h, 24) as u64;
+        let mut packed = zip_u32(h, 20) as u64;
+        let nlen = zip_u16(h, 28) as usize;
+        let xlen = zip_u16(h, 30) as usize;
+        let clen = zip_u16(h, 32) as usize;
+        let start_disk = zip_u16(h, 34);
+        let external = zip_u32(h, 38);
+        let mut offset = zip_u32(h, 42) as u64;
+        let rec = 46 + nlen + xlen + clen;
+        if i + rec > cd.len() {
+            return None;
+        }
+        let raw_name = &h[46..46 + nlen];
+        let extra = &h[46 + nlen..46 + nlen + xlen];
+        let mut mtime_ft: Option<u64> = None;
+        let mut unicode_name: Option<String> = None;
+        let mut x = 0usize;
+        while x + 4 <= extra.len() {
+            let (id, n) = (zip_u16(extra, x), zip_u16(extra, x + 2) as usize);
+            let d = &extra[x + 4..(x + 4 + n).min(extra.len())];
+            match id {
+                // ZIP64: the fields that overflowed, in this order.
+                0x0001 => {
+                    let mut k = 0;
+                    for v in [&mut size, &mut packed, &mut offset] {
+                        if *v == 0xFFFF_FFFF && k + 8 <= d.len() {
+                            *v = zip_u64(d, k);
+                            k += 8;
+                        }
+                    }
+                }
+                // NTFS times: reserved, tag 1 = mtime, atime, ctime (FILETIME).
+                0x000a if d.len() >= 32 && zip_u16(d, 4) == 1 && zip_u16(d, 6) >= 24 => {
+                    let t = zip_u64(d, 8);
+                    // system_time_to_filetime returns 0 for times before 1970.
+                    mtime_ft = Some(if t >= 116_444_736_000_000_000 { t } else { 0 });
+                }
+                // Extended timestamp: flags, then the Unix mtime.
+                0x5455 if d.len() >= 5 && d[0] & 1 != 0 && mtime_ft.is_none() => {
+                    let t = zip_u32(d, 1) as i32;
+                    if t >= 0 {
+                        mtime_ft = Some(unix_to_filetime(t as u64));
+                    }
+                }
+                // Info-ZIP Unicode path: valid only if it matches the stored name's CRC.
+                0x7075 if d.len() > 5 && d[0] == 1 && zip_u32(d, 1) == crc32fast::hash(raw_name) => {
+                    unicode_name = std::str::from_utf8(&d[5..]).ok().map(str::to_string);
+                }
+                _ => {}
+            }
+            x += 4 + n;
+        }
+        let _ = (start_disk, packed, offset);
+        let utf8 = flags & 0x800 != 0;
+        let name = match unicode_name {
+            Some(n) => n,
+            None => match std::str::from_utf8(raw_name) {
+                Ok(s) => s.to_string(),
+                Err(_) if utf8 => String::from_utf8_lossy(raw_name).into_owned(),
+                Err(_) => return None,
+            },
+        };
+        let host = made_by >> 8;
+        let unix_mode = external >> 16;
+        let is_dir = name.ends_with('/') || name.ends_with('\\') || (host == 0 && external & 0x10 != 0) || (host == 3 && unix_mode & 0o170000 == 0o040000);
+        let is_link = host == 3 && unix_mode & 0o170000 == 0o120000;
+        let dos = (zip_u16(h, 14) as u32) << 16 | zip_u16(h, 12) as u32;
+        let mut name = name.replace('\\', "/");
+        if is_dir {
+            while name.ends_with('/') {
+                name.pop();
+            }
+        }
+        i += rec;
+        if out.len() >= limit {
+            truncated = true;
+            break;
+        }
+        if is_link {
+            continue;
+        }
+        let name = normalize_entry(&name);
+        if name.is_empty() {
+            continue;
+        }
+        let mtime = match mtime_ft {
+            Some(t) => t,
+            None => {
+                if dos != 0 {
+                    *dos_cache.entry(dos).or_insert_with(|| dos_time_to_filetime(dos))
+                } else {
+                    0
+                }
+            }
+        };
+        let mut attrs = 0u32;
+        let dos_attr = (external & 0xFFFF) as u32;
+        if dos_attr & 0x1 != 0 {
+            attrs |= FLAG_READONLY;
+        }
+        if dos_attr & 0x2 != 0 {
+            attrs |= FLAG_HIDDEN;
+        }
+        if dos_attr & 0x4 != 0 {
+            attrs |= FLAG_SYSTEM;
+        }
+        if is_dir {
+            attrs |= FLAG_DIR;
+        }
+        out.push(RawEntry { name, is_dir, size: if is_dir { 0 } else { size }, mtime, attrs });
+    }
+    Some((out, total, truncated))
 }
 
 fn tar_raw_entries(archive: &str, gz: bool, limit: usize) -> Result<(Vec<RawEntry>, usize, bool), String> {
@@ -284,7 +471,16 @@ fn tar_raw_entries(archive: &str, gz: bool, limit: usize) -> Result<(Vec<RawEntr
 
 fn read_raw_entries(archive: &str, fmt: Format, password: Option<&str>, limit: usize) -> Result<(Vec<RawEntry>, usize, bool), String> {
     match fmt {
-        Format::Zip | Format::SevenZ | Format::Rar => {
+        Format::Zip => {
+            if password.is_none() {
+                if let Some(r) = zip_raw_entries(archive, limit) {
+                    return Ok(r);
+                }
+            }
+            let ar = open_ra(archive, password)?;
+            Ok(ra_raw_entries(&ar, limit))
+        }
+        Format::SevenZ | Format::Rar => {
             let ar = open_ra(archive, password)?;
             Ok(ra_raw_entries(&ar, limit))
         }
@@ -575,6 +771,244 @@ fn tar_read_error(e: io::Error, cancel: &AtomicBool, files: u64, bytes: u64) -> 
     }
 }
 
+/// One file of a plain ZIP extraction (parallel path).
+struct ZipFastFile {
+    idx: usize,
+    name: String,
+    final_path: PathBuf,
+    temp_path: PathBuf,
+}
+
+/// Extract an unencrypted ZIP with Stored/Deflated entries on parallel
+/// per-entry workers (one archive handle each). Returns `Ok(None)` when the
+/// archive needs the `rarchive` path (encrypted, other compression method or
+/// unreadable central directory), before anything is written.
+fn extract_zip_fast(
+    archive: &str,
+    dest: &Path,
+    wanted: Option<&dyn Fn(&str, bool) -> bool>,
+    password: Option<&str>,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(&ExtractProgress),
+) -> Result<Option<ExtractReport>, String> {
+    use std::sync::atomic::{AtomicU64, AtomicUsize};
+    use std::sync::Mutex;
+    if password.is_some() {
+        return Ok(None);
+    }
+    let file = match File::open(archive) {
+        Ok(f) => f,
+        Err(_) => return Ok(None),
+    };
+    let mut za = match zip::ZipArchive::new(file) {
+        Ok(z) => z,
+        Err(_) => return Ok(None),
+    };
+    let count = za.len();
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut files: Vec<ZipFastFile> = Vec::new();
+    let mut files_total = 0u64;
+    let mut bytes_total = 0u64;
+    for i in 0..count {
+        let (raw_name, is_dir, size, mode, method) = {
+            let zf = match za.by_index(i) {
+                Ok(f) => f,
+                Err(_) => return Ok(None),
+            };
+            (zf.name().to_string(), zf.is_dir(), zf.size(), zf.unix_mode(), zf.compression())
+        };
+        if method != zip::CompressionMethod::Stored && method != zip::CompressionMethod::Deflated {
+            return Ok(None);
+        }
+        let name = normalize_entry(&raw_name);
+        if name.is_empty() {
+            continue;
+        }
+        if mode.map_or(false, |m| m & 0o170000 == 0o120000) {
+            continue;
+        }
+        if is_dir {
+            if wanted.map_or(true, |w| w(&name, true)) {
+                let rel = safe_rel_path(&name)?;
+                dirs.push(dest.join(rel));
+            }
+            continue;
+        }
+        if unsafe_entry_name(&name) {
+            return Err(format!("Unsafe path in archive: {name}"));
+        }
+        if !wanted.map_or(true, |w| w(&name, false)) {
+            continue;
+        }
+        let rel = safe_rel_path(&name)?;
+        let final_path = dest.join(rel);
+        let temp_path = tmp_path_for(&final_path);
+        files_total += 1;
+        bytes_total += size;
+        files.push(ZipFastFile { idx: i, name, final_path, temp_path });
+    }
+    for d in &dirs {
+        std::fs::create_dir_all(d).map_err(|e| format!("Cannot create folder: {e}"))?;
+    }
+    for it in &files {
+        if let Some(p) = it.final_path.parent() {
+            std::fs::create_dir_all(p).map_err(|e| format!("Cannot create folder: {e}"))?;
+        }
+    }
+    let done_files = AtomicU64::new(0);
+    let done_bytes = AtomicU64::new(0);
+    let current: Mutex<String> = Mutex::new(String::new());
+    let active_temps: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    let first_err: Mutex<Option<String>> = Mutex::new(None);
+    if !files.is_empty() && !cancel.load(Ordering::Relaxed) {
+        let next = AtomicUsize::new(0);
+        let stop = AtomicBool::new(false);
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 8).min(files.len());
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                let tx = tx.clone();
+                let next = &next;
+                let stop = &stop;
+                let done_files = &done_files;
+                let done_bytes = &done_bytes;
+                let current = &current;
+                let active_temps = &active_temps;
+                let first_err = &first_err;
+                let files = &files;
+                scope.spawn(move || {
+                    let _tx = tx;
+                    let set_err = |msg: String| {
+                        let mut g = first_err.lock().unwrap();
+                        if g.is_none() {
+                            *g = Some(msg);
+                        }
+                        stop.store(true, Ordering::Relaxed);
+                    };
+                    let opened = File::open(archive).ok().and_then(|f| zip::ZipArchive::new(f).ok());
+                    let Some(mut ar) = opened else {
+                        set_err("Cannot read archive".into());
+                        return;
+                    };
+                    let mut buf = vec![0u8; 1024 * 1024];
+                    loop {
+                        if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= files.len() {
+                            break;
+                        }
+                        let it = &files[i];
+                        *current.lock().unwrap() = it.name.clone();
+                        let mut zf = match ar.by_index(it.idx) {
+                            Ok(f) => f,
+                            Err(e) => {
+                                set_err(format!("Damaged archive: {e}"));
+                                break;
+                            }
+                        };
+                        let mut out = match File::create(&it.temp_path) {
+                            Ok(f) => f,
+                            Err(e) => {
+                                set_err(format!("Cannot write file: {e}"));
+                                break;
+                            }
+                        };
+                        active_temps.lock().unwrap().push(it.temp_path.clone());
+                        let mut ok = true;
+                        loop {
+                            if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
+                                ok = false;
+                                break;
+                            }
+                            match zf.read(&mut buf) {
+                                Ok(0) => break,
+                                Ok(n) => {
+                                    if let Err(e) = out.write_all(&buf[..n]) {
+                                        set_err(format!("Cannot write file: {e}"));
+                                        ok = false;
+                                        break;
+                                    }
+                                    done_bytes.fetch_add(n as u64, Ordering::Relaxed);
+                                }
+                                Err(e) => {
+                                    let msg = if e.to_string().contains("Invalid checksum") {
+                                        format!("Damaged archive: checksum mismatch in {}", it.name)
+                                    } else {
+                                        format!("Damaged archive: {e}")
+                                    };
+                                    set_err(msg);
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                        }
+                        drop(zf);
+                        drop(out);
+                        if ok && !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
+                            match std::fs::rename(&it.temp_path, &it.final_path) {
+                                Ok(()) => {
+                                    active_temps.lock().unwrap().retain(|p| p != &it.temp_path);
+                                    done_files.fetch_add(1, Ordering::Relaxed);
+                                }
+                                Err(e) => {
+                                    set_err(format!("Cannot finish file: {e}"));
+                                    ok = false;
+                                }
+                            }
+                        }
+                        if !ok {
+                            let _ = std::fs::remove_file(&it.temp_path);
+                            active_temps.lock().unwrap().retain(|p| p != &it.temp_path);
+                        }
+                    }
+                });
+            }
+            drop(tx);
+            let mut last_emit = Instant::now();
+            loop {
+                match rx.recv_timeout(std::time::Duration::from_millis(30)) {
+                    Ok(()) => {}
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        if last_emit.elapsed().as_millis() >= 100 {
+                            last_emit = Instant::now();
+                            let cur = current.lock().map(|g| g.clone()).unwrap_or_default();
+                            progress(&ExtractProgress {
+                                files_total,
+                                bytes_total,
+                                files_done: done_files.load(Ordering::Relaxed),
+                                bytes_done: done_bytes.load(Ordering::Relaxed).min(bytes_total),
+                                current: cur,
+                            });
+                        }
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            }
+        });
+    }
+    for t in active_temps.lock().unwrap().drain(..) {
+        let _ = std::fs::remove_file(t);
+    }
+    let files_done = done_files.load(Ordering::Relaxed);
+    let bytes_done = done_bytes.load(Ordering::Relaxed);
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(Some(ExtractReport { files: files_done, bytes: bytes_done, canceled: true }));
+    }
+    if let Some(e) = first_err.lock().unwrap().take() {
+        return Err(e);
+    }
+    progress(&ExtractProgress {
+        files_total,
+        bytes_total,
+        files_done: files_total,
+        bytes_done: bytes_total,
+        current: current.lock().map(|g| g.clone()).unwrap_or_default(),
+    });
+    Ok(Some(ExtractReport { files: files_done, bytes: bytes_done, canceled: false }))
+}
+
 /// Extract archive entries into `dest`.
 ///
 /// `wanted` decides which entries to write: it gets `(normalized path,
@@ -595,6 +1029,11 @@ pub fn extract_wanted(
         return Ok(ExtractReport { files: 0, bytes: 0, canceled: true });
     }
     std::fs::create_dir_all(dest).map_err(|e| format!("Cannot create the destination folder: {e}"))?;
+    if fmt == Format::Zip {
+        if let Some(report) = extract_zip_fast(trimmed, dest, wanted, password, cancel, progress)? {
+            return Ok(report);
+        }
+    }
     match fmt {
         Format::Zip | Format::SevenZ | Format::Rar => {
             let ar = open_ra(trimmed, password)?;
