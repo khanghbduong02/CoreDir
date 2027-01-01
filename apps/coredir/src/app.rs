@@ -294,6 +294,8 @@ pub enum Command {
     PanelClick(usize),
     /// Set one Jobs form field (`PANELFIELD <n>|<text>`).
     PanelField(usize, String),
+    /// Select the row with this index in the open panel (`PANELROW <n>`).
+    PanelRow(usize),
     /// Shift+Delete: move selected files to the Delete Vault.
     ShiftDelete,
     /// Select the row with this name in the focused list.
@@ -642,6 +644,7 @@ pub fn parse_command(line: &str) -> Option<Command> {
             }
             Some(Command::PanelField(i, text.to_string()))
         }
+        "PANELROW" => rest.parse::<usize>().ok().map(Command::PanelRow),
         "SHIFTDELETE" if rest.is_empty() => Some(Command::ShiftDelete),
         "SELECT" if !rest.is_empty() => Some(Command::Select(rest.to_string())),
         "TERMINAL" if rest.is_empty() => Some(Command::Terminal),
@@ -1486,6 +1489,82 @@ unsafe fn run_shell_queue(ptr: *mut App, hwnd: HWND) {
     }
 }
 
+/// Load the recent-folder list saved in `<local>/recent.txt` (newest first).
+fn load_recent(local_dir: &Path) -> Recent {
+    let mut recent = Recent::new();
+    if let Ok(text) = std::fs::read_to_string(local_dir.join("recent.txt")) {
+        for line in text.lines() {
+            let f = line.trim();
+            if !f.is_empty() && !recent.folders.iter().any(|x| x.eq_ignore_ascii_case(f)) {
+                recent.folders.push(f.to_string());
+                if recent.folders.len() >= 30 {
+                    break;
+                }
+            }
+        }
+    }
+    recent
+}
+
+/// Drive letter normalized to `Z:`; `None` for anything else.
+fn normalize_drive(s: &str) -> Option<String> {
+    let t = s.trim().trim_end_matches(':').trim_end_matches('\\');
+    let mut chars = t.chars();
+    let c = chars.next()?;
+    if chars.next().is_some() || !c.is_ascii_alphabetic() {
+        return None;
+    }
+    Some(format!("{}:", c.to_ascii_uppercase()))
+}
+
+/// Friendly text for a WNet error code.
+fn net_error(code: u32) -> String {
+    let msg = match code {
+        5 => "Access is denied.",
+        53 => "The network path was not found.",
+        67 => "The network name cannot be found.",
+        86 => "The password is not valid for this network share.",
+        1203 => "No network provider accepted the path.",
+        1219 => "The credentials conflict with an existing connection to this share.",
+        1223 => "The connection was canceled.",
+        1326 => "The user name or password is incorrect.",
+        _ => "",
+    };
+    if msg.is_empty() {
+        format!("Windows error {code}.")
+    } else {
+        format!("{msg} (Windows error {code})")
+    }
+}
+
+/// Open a Windows Control Panel page: a System32 file (.cpl, .msc, .exe) or
+/// a settings URI such as `ms-settings:windowsupdate`.
+fn shell_open_page(hwnd: HWND, file: &str, params: &str) {
+    let mut target = file.to_string();
+    let is_uri = target.contains("://") || target.starts_with("ms-settings:");
+    if !is_uri {
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            let cand = Path::new(&root).join("System32").join(file);
+            if cand.exists() {
+                target = cand.to_string_lossy().into_owned();
+            }
+        }
+    }
+    let op = window::wide("open");
+    let t = window::wide(&target);
+    let p = window::wide(params);
+    unsafe {
+        ShellExecuteW(
+            hwnd,
+            PCWSTR(op.as_ptr()),
+            PCWSTR(t.as_ptr()),
+            if params.is_empty() { PCWSTR::null() } else { PCWSTR(p.as_ptr()) },
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}
+
 pub fn run_window(opts: RunOptions) -> i32 {
     window::set_dpi_awareness_v2();
     let class_name = match opts.mode {
@@ -1638,7 +1717,7 @@ pub fn run_window(opts: RunOptions) -> i32 {
         sidebar: Sidebar::new(),
         sidebar_rect: Rect::default(),
         sidebar_rows: Vec::new(),
-        recent: Recent::new(),
+        recent: load_recent(&local_dir),
         list_pool,
         list_rx,
         list_gen: 0,
@@ -2168,6 +2247,7 @@ impl App {
         // A navigation clears the last extraction error shown in the status bar.
         self.extract.error = None;
         self.recent.add(&folder);
+        self.save_recent();
         let (same_ready, keep, top) = {
             let p = &mut self.panes[pi];
             p.tabs.active_mut().navigate_to(&folder);
@@ -2188,6 +2268,7 @@ impl App {
         let target = self.panes[pi].tabs.active_mut().back();
         let Some(target) = target else { return false };
         self.recent.add(&target);
+        self.save_recent();
         let top = self.panes[pi].tabs.active().top;
         self.start_open(pi, &target, Some(top), None)
     }
@@ -2196,6 +2277,7 @@ impl App {
         let target = self.panes[pi].tabs.active_mut().forward();
         let Some(target) = target else { return false };
         self.recent.add(&target);
+        self.save_recent();
         let top = self.panes[pi].tabs.active().top;
         self.start_open(pi, &target, Some(top), None)
     }
@@ -2204,6 +2286,7 @@ impl App {
         let parent = self.panes[pi].tabs.active_mut().up();
         let Some(parent) = parent else { return false };
         self.recent.add(&parent);
+        self.save_recent();
         let top = self.panes[pi].tabs.active().top;
         self.start_open(pi, &parent, Some(top), None)
     }
@@ -3894,11 +3977,23 @@ impl App {
             Command::PanelField(n, text) => {
                 self.pending = None;
                 if let Some(p) = self.ui3.panel.as_mut() {
-                    if (p.kind == PanelKind::Jobs || p.kind == PanelKind::Rename) && n < p.inputs.len() {
+                    if matches!(p.kind, PanelKind::Jobs | PanelKind::Rename | PanelKind::MapNetwork) && n < p.inputs.len() {
                         p.inputs[n] = TextEdit::new(&text);
                         p.confirm = None;
                     }
                 }
+                HelperReply::Status
+            }
+            Command::PanelRow(n) => {
+                self.pending = None;
+                let len = self.ui3.build_view().map(|v| v.rows.len()).unwrap_or(0);
+                if let Some(p) = self.ui3.panel.as_mut() {
+                    if n < len {
+                        p.sel = n;
+                        p.confirm = None;
+                    }
+                }
+                self.invalidate();
                 HelperReply::Status
             }
             Command::ShiftDelete => {
@@ -4470,8 +4565,29 @@ impl App {
                         }
                     }
                     SidebarRowKind::Network => self.scan_network_shares(),
-                    SidebarRowKind::MapNetwork => self.map_network_drive(),
-                    SidebarRowKind::RecycleBin => self.shell_queue.push_back("shell:RecycleBinFolder".into()),
+                    SidebarRowKind::MapNetwork => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::MapNetwork, &mut wait);
+                    }
+                    SidebarRowKind::RecycleBin => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::RecycleBin, &mut wait);
+                    }
+                    SidebarRowKind::Home => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::Home, &mut wait);
+                    }
+                    SidebarRowKind::HeaderLibraries => {}
+                    SidebarRowKind::Library(i) => {
+                        let path = self.sidebar.libraries.get(i).map(|p| p.path.clone());
+                        if let Some(path) = path {
+                            let _ = self.navigate_to(self.focused, &path);
+                        }
+                    }
+                    SidebarRowKind::ControlPanel => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::ControlPanel, &mut wait);
+                    }
                     SidebarRowKind::Updates => {
                         let mut wait = false;
                         self.open_panel(PanelKind::Updates, &mut wait);
@@ -5456,7 +5572,7 @@ impl App {
             return false;
         }
         if let Some(p) = self.ui3.panel.as_mut() {
-            if p.kind == PanelKind::Jobs || p.kind == PanelKind::Rename {
+            if matches!(p.kind, PanelKind::Jobs | PanelKind::Rename | PanelKind::MapNetwork) {
                 if let Some(i) = p.focus_row {
                     if let Some(e) = p.inputs.get_mut(i) {
                         e.insert(c);
@@ -6094,7 +6210,43 @@ impl App {
         self.menu_gen
     }
 
+    /// Right-click menu of a sidebar drive: Open, Format... and Disk Management.
+    fn show_drive_menu(&mut self, d: &coredir_ui::sidebar::SidebarDrive) {
+        let mut pt = POINT::default();
+        unsafe {
+            let _ = GetCursorPos(&mut pt);
+        }
+        let cmd = shellglue::show_drive_menu(self.hwnd, pt.x, pt.y);
+        let pi = self.focused;
+        match cmd {
+            shellglue::DRIVE_MENU_OPEN => {
+                let _ = self.navigate_to(pi, &d.path);
+            }
+            shellglue::DRIVE_MENU_FORMAT => {
+                if let Some(letter) = d.path.chars().next().filter(|c| c.is_ascii_alphabetic()) {
+                    shellglue::format_drive(self.hwnd, letter.to_ascii_uppercase() as u32 - 'A' as u32);
+                }
+            }
+            shellglue::DRIVE_MENU_DISKMGMT => {
+                shell_open_page(self.hwnd, "diskmgmt.msc", "");
+            }
+            _ => {}
+        }
+        self.invalidate();
+    }
+
     fn on_rbutton_up(&mut self, x: f32, y: f32) {
+        if self.sidebar.visible && self.sidebar_rect.contains(x, y) {
+            if let Some(SidebarRowKind::Drive(i)) = layout::sidebar_hit(&self.sidebar_rows, x, y) {
+                if self.interactive {
+                    let drive = self.sidebar.drives.get(i).cloned();
+                    if let Some(d) = drive {
+                        self.show_drive_menu(&d);
+                    }
+                }
+                return;
+            }
+        }
         let Some(pi) = self.panes.iter().position(|p| p.rect.contains(x, y)) else { return };
         self.focus_pane(pi);
         if let Some(pos) = self.item_pos_at(pi, x, y) {
@@ -6775,33 +6927,55 @@ impl App {
         self.invalidate();
     }
 
-    /// Open the Windows Map Network Drive dialog (credentials, drive letter,
-    /// reconnect at sign-in). Typing a UNC path in the address bar also works.
-    fn map_network_drive(&mut self) {
-        if !self.interactive {
-            self.notice = Some("Map network drive needs the window; in helper mode use a UNC path.".into());
-            self.update_metrics();
-            self.invalidate();
-            return;
+    /// Connect a shared folder for the current user: `drive` is a letter like
+    /// `Z:`, `remote` is `\\server\share`; the user name and password are
+    /// optional and never leave this call.
+    fn connect_network_share(drive: &str, remote: &str, user: &str, pass: &str) -> Result<(String, String), String> {
+        use windows::Win32::NetworkManagement::WNet::{WNetAddConnection2W, NETRESOURCEW, RESOURCETYPE_DISK};
+        let local = normalize_drive(drive).ok_or_else(|| "Enter a drive letter, for example Z:.".to_string())?;
+        if Path::new(&format!("{local}\\")).exists() {
+            return Err(format!("Drive {local} is already in use."));
         }
-        unsafe {
-            let verb = window::wide("open");
-            let file = window::wide("rundll32.exe");
-            let params = window::wide("shell32.dll,SHHelpShortcuts_RunDLL MapNetworkDrive");
-            let r = ShellExecuteW(
-                self.hwnd,
-                PCWSTR(verb.as_ptr()),
-                PCWSTR(file.as_ptr()),
-                PCWSTR(params.as_ptr()),
-                None,
-                SW_SHOWNORMAL,
-            );
-            if r.0 as isize <= 32 {
-                self.notice = Some("The Map Network Drive dialog could not open.".into());
-                self.update_metrics();
-                self.invalidate();
-            }
+        let r = remote.trim();
+        if !r.starts_with("\\\\") {
+            return Err("Enter a share path like \\\\server\\share.".into());
         }
+        let parts: Vec<&str> = r[2..].split('\\').filter(|s| !s.is_empty()).collect();
+        if parts.len() < 2 {
+            return Err("Enter a share path like \\\\server\\share.".into());
+        }
+        let remote_norm = format!("\\\\{}\\{}", parts[0], parts[1..].join("\\"));
+        let local_w = window::wide(&local);
+        let remote_w = window::wide(&remote_norm);
+        let user_w = if user.trim().is_empty() { Vec::new() } else { window::wide(user.trim()) };
+        let pass_w = if pass.is_empty() { Vec::new() } else { window::wide(pass) };
+        let mut nr = NETRESOURCEW::default();
+        nr.dwType = RESOURCETYPE_DISK;
+        nr.lpLocalName = windows::core::PWSTR(local_w.as_ptr() as *mut u16);
+        nr.lpRemoteName = windows::core::PWSTR(remote_w.as_ptr() as *mut u16);
+        let user_p = if user_w.is_empty() { PCWSTR::null() } else { PCWSTR(user_w.as_ptr()) };
+        let pass_p = if pass_w.is_empty() { PCWSTR::null() } else { PCWSTR(pass_w.as_ptr()) };
+        // 0x1 = CONNECT_UPDATE_PROFILE: remember the mapping for the next sign-in.
+        let flags = windows::Win32::NetworkManagement::WNet::NET_CONNECT_FLAGS(0x0000_0001);
+        let rc = unsafe { WNetAddConnection2W(&nr, pass_p, user_p, flags) };
+        if rc.0 != 0 {
+            return Err(net_error(rc.0));
+        }
+        Ok((local, remote_norm))
+    }
+
+    /// Remove a mapped network drive (`Z:` or `Z`).
+    fn disconnect_network_share(drive: &str) -> Result<String, String> {
+        use windows::Win32::Foundation::BOOL;
+        use windows::Win32::NetworkManagement::WNet::{WNetCancelConnection2W, NET_CONNECT_FLAGS};
+        let local = normalize_drive(drive).ok_or_else(|| "Enter the drive letter to disconnect, for example Z:.".to_string())?;
+        let local_w = window::wide(&local);
+        // 0x1 = CONNECT_UPDATE_PROFILE: also removes a remembered mapping.
+        let rc = unsafe { WNetCancelConnection2W(PCWSTR(local_w.as_ptr()), NET_CONNECT_FLAGS(0x0000_0001), BOOL(1)) };
+        if rc.0 != 0 {
+            return Err(net_error(rc.0));
+        }
+        Ok(local)
     }
 
     /// "Open with" dialog for the focused item.
@@ -8520,7 +8694,11 @@ impl App {
                 SidebarRowKind::Network => ("network", String::new()),
                 SidebarRowKind::MapNetwork => ("map_network", String::new()),
                 SidebarRowKind::NetworkShare(ni) => ("network_share", self.sidebar.network.get(ni).map(|x| x.path.clone()).unwrap_or_default()),
-                SidebarRowKind::RecycleBin => ("recycle_bin", "shell:RecycleBinFolder".to_string()),
+                SidebarRowKind::RecycleBin => ("recycle_bin", "panel:recyclebin".to_string()),
+                SidebarRowKind::Home => ("home", String::new()),
+                SidebarRowKind::HeaderLibraries => ("libraries_header", String::new()),
+                SidebarRowKind::Library(li) => ("library", self.sidebar.libraries.get(li).map(|x| x.path.clone()).unwrap_or_default()),
+                SidebarRowKind::ControlPanel => ("control_panel", String::new()),
                 SidebarRowKind::Updates => ("updates", String::new()),
                 SidebarRowKind::Settings => ("settings", String::new()),
                 SidebarRowKind::VaultHeader => ("vault_header", String::new()),
@@ -9721,9 +9899,84 @@ impl App {
                 self.ui3.panel = Some(Panel::new(PanelKind::Settings));
                 self.refresh_settings_panel();
             }
+            PanelKind::RecycleBin => {
+                let entries = coredir_fs::recycle::list_bin();
+                let n = entries.len();
+                self.ui3.bin_entries = entries;
+                let mut panel = Panel::new(PanelKind::RecycleBin);
+                panel.message = if n == 0 {
+                    "The Recycle Bin is empty.".into()
+                } else {
+                    format!("{n} item(s) in the Recycle Bin.")
+                };
+                self.ui3.panel = Some(panel);
+            }
+            PanelKind::Home => {
+                self.rebuild_home_rows();
+                let n = self.ui3.home_rows.len();
+                let mut panel = Panel::new(PanelKind::Home);
+                panel.message = format!("{n} folder(s). Select one and click Open.");
+                self.ui3.panel = Some(panel);
+            }
+            PanelKind::MapNetwork => {
+                let mut panel = Panel::new(PanelKind::MapNetwork);
+                panel.inputs = vec![TextEdit::new(""), TextEdit::new(""), TextEdit::new(""), TextEdit::new("")];
+                panel.focus_row = Some(0);
+                self.ui3.panel = Some(panel);
+            }
+            PanelKind::ControlPanel => {
+                self.ui3.panel = Some(Panel::new(PanelKind::ControlPanel));
+            }
             PanelKind::Conflict | PanelKind::Progress => {}
         }
         self.invalidate();
+    }
+
+    /// Read the user's Recycle Bin again and keep the panel selection valid.
+    fn reload_bin_panel(&mut self) {
+        let entries = coredir_fs::recycle::list_bin();
+        self.ui3.bin_entries = entries;
+        let n = self.ui3.bin_entries.len();
+        if let Some(p) = self.ui3.panel.as_mut() {
+            if p.kind == PanelKind::RecycleBin {
+                let max = n.saturating_sub(1);
+                if p.sel > max {
+                    p.sel = max;
+                }
+                p.confirm = None;
+            }
+        }
+    }
+
+    /// Fill the Home panel rows: Quick Access pins, then recent folders.
+    fn rebuild_home_rows(&mut self) {
+        let mut rows: Vec<(String, String, String)> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        for p in self.sidebar.all_pins() {
+            if p.path.is_empty() {
+                continue;
+            }
+            rows.push((p.label, "Quick Access".into(), p.path.clone()));
+            seen.push(p.path.to_lowercase());
+        }
+        let recent = self.recent.folders.clone();
+        for f in recent {
+            if rows.len() >= 20 {
+                break;
+            }
+            if seen.iter().any(|x| *x == f.to_lowercase()) {
+                continue;
+            }
+            seen.push(f.to_lowercase());
+            rows.push((f.clone(), "Recent".into(), f));
+        }
+        self.ui3.home_rows = rows;
+    }
+
+    /// Save the recent-folder list to `<local>/recent.txt`.
+    fn save_recent(&self) {
+        let _ = std::fs::create_dir_all(&self.local_dir);
+        let _ = std::fs::write(self.local_dir.join("recent.txt"), self.recent.folders.join("\n"));
     }
 
     /// Fill the Settings panel rows from the live settings.
@@ -9814,6 +10067,10 @@ impl App {
                 PanelKind::Settings => false,
                 PanelKind::Conflict => false,
                 PanelKind::Progress => false,
+                PanelKind::RecycleBin => !self.ui3.bin_entries.is_empty(),
+                PanelKind::Home => !self.ui3.home_rows.is_empty(),
+                PanelKind::MapNetwork => false,
+                PanelKind::ControlPanel => true,
             };
             let row_idx = rects.first_row + i;
             if selectable && row_idx < view.rows.len() && !view.rows[row_idx].header {
@@ -10165,6 +10422,156 @@ impl App {
                     }
                 }
             },
+            PanelKind::RecycleBin => match idx {
+                0 => {
+                    let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
+                    let entry = self.ui3.bin_entries.get(sel).cloned();
+                    if let Some(e) = entry {
+                        match coredir_fs::recycle::restore_entry(&e) {
+                            Ok(dest) => {
+                                self.reload_bin_panel();
+                                self.set_panel_message(&format!("Restored to {dest}. Press F5 to refresh an open folder."));
+                            }
+                            Err(err) => {
+                                self.reload_bin_panel();
+                                self.set_panel_message(&format!("Recycle Bin: {err}"));
+                            }
+                        }
+                    } else {
+                        self.set_panel_message("Select an item first.");
+                    }
+                }
+                1 => {
+                    let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
+                    let entry = self.ui3.bin_entries.get(sel).cloned();
+                    if let Some(e) = entry {
+                        let key = format!("bin:{}", e.i_path);
+                        let armed = self.ui3.panel.as_ref().and_then(|p| p.confirm.clone()).as_deref() == Some(key.as_str());
+                        if armed {
+                            let res = coredir_fs::recycle::purge_entry(&e);
+                            self.reload_bin_panel();
+                            match res {
+                                Ok(()) => self.set_panel_message(&format!("Deleted {} forever.", e.name)),
+                                Err(err) => self.set_panel_message(&format!("Recycle Bin: {err}")),
+                            }
+                        } else {
+                            if let Some(p) = self.ui3.panel.as_mut() {
+                                p.confirm = Some(key);
+                            }
+                            self.set_panel_message(&format!("Click 'Delete forever' again to remove {} permanently.", e.name));
+                        }
+                    } else {
+                        self.set_panel_message("Select an item first.");
+                    }
+                }
+                2 => {
+                    let armed = self.ui3.panel.as_ref().and_then(|p| p.confirm.as_deref()) == Some("emptybin");
+                    if armed {
+                        let entries = coredir_fs::recycle::list_bin();
+                        let n = entries.len();
+                        let mut removed = 0usize;
+                        let mut errors: Vec<String> = Vec::new();
+                        for e in &entries {
+                            match coredir_fs::recycle::purge_entry(e) {
+                                Ok(()) => removed += 1,
+                                Err(err) => errors.push(err),
+                            }
+                        }
+                        self.reload_bin_panel();
+                        if errors.is_empty() {
+                            self.set_panel_message(&format!("Emptied the Recycle Bin: {removed} item(s) removed."));
+                        } else {
+                            let first = errors.first().cloned().unwrap_or_default();
+                            self.set_panel_message(&format!("Removed {removed} of {n} item(s); {} failed ({first}).", errors.len()));
+                        }
+                    } else if self.ui3.bin_entries.is_empty() {
+                        self.set_panel_message("The Recycle Bin is empty.");
+                    } else {
+                        if let Some(p) = self.ui3.panel.as_mut() {
+                            p.confirm = Some("emptybin".into());
+                        }
+                        let n = self.ui3.bin_entries.len();
+                        self.set_panel_message(&format!("Click 'Empty Recycle Bin' again to remove all {n} item(s) permanently. This cannot be undone."));
+                    }
+                }
+                3 => {
+                    self.reload_bin_panel();
+                    let n = self.ui3.bin_entries.len();
+                    self.set_panel_message(&format!("Recycle Bin refreshed: {n} item(s)."));
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::Home => match idx {
+                0 => {
+                    let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
+                    let path = self.ui3.home_rows.get(sel).map(|r| r.2.clone());
+                    if let Some(path) = path {
+                        self.ui3.close_panel();
+                        let _ = self.navigate_to(self.focused, &path);
+                    } else {
+                        self.set_panel_message("No folder selected.");
+                    }
+                }
+                1 => {
+                    self.rebuild_home_rows();
+                    let n = self.ui3.home_rows.len();
+                    self.set_panel_message(&format!("{n} folder(s)."));
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::MapNetwork => match idx {
+                0 => {
+                    let (drive, remote, user, pass) = match self.ui3.panel.as_ref() {
+                        Some(p) => (
+                            p.inputs.first().map(|e| e.text().trim().to_string()).unwrap_or_default(),
+                            p.inputs.get(1).map(|e| e.text().trim().to_string()).unwrap_or_default(),
+                            p.inputs.get(2).map(|e| e.text().trim().to_string()).unwrap_or_default(),
+                            p.inputs.get(3).map(|e| e.text().to_string()).unwrap_or_default(),
+                        ),
+                        None => (String::new(), String::new(), String::new(), String::new()),
+                    };
+                    match Self::connect_network_share(&drive, &remote, &user, &pass) {
+                        Ok((local, server)) => {
+                            let label = format!("{local} \u{2192} {server}");
+                            let path = format!("{local}\\");
+                            if !self.sidebar.network.iter().any(|p| p.path.eq_ignore_ascii_case(&path)) {
+                                self.sidebar.network.push(SidebarPin { label, path: path.clone() });
+                            }
+                            self.ui3.close_panel();
+                            self.notice = Some(format!("Mapped {local} to {server}."));
+                            self.update_metrics();
+                            let _ = self.navigate_to(self.focused, &path);
+                        }
+                        Err(msg) => self.set_panel_message(&format!("Map network drive: {msg}")),
+                    }
+                }
+                1 => {
+                    let drive = self.ui3.panel.as_ref().and_then(|p| p.inputs.first()).map(|e| e.text().trim().to_string()).unwrap_or_default();
+                    match Self::disconnect_network_share(&drive) {
+                        Ok(local) => {
+                            self.sidebar.network.retain(|p| !p.path.eq_ignore_ascii_case(&format!("{local}\\")) && !p.label.starts_with(&format!("{local} ")));
+                            self.set_panel_message(&format!("Disconnected {local}."));
+                            self.update_metrics();
+                        }
+                        Err(msg) => self.set_panel_message(&format!("Disconnect: {msg}")),
+                    }
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::ControlPanel => match idx {
+                0 => {
+                    let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
+                    if let Some((label, file, params)) = ui3::CONTROL_ITEMS.get(sel) {
+                        if self.interactive {
+                            shell_open_page(self.hwnd, file, params);
+                            self.set_panel_message(&format!("Opened {label}."));
+                        } else {
+                            self.set_panel_message(&format!("{label} needs the window; it was not opened in helper mode."));
+                        }
+                    }
+                }
+                _ => self.ui3.close_panel(),
+            },
             PanelKind::Updates => match idx {
                 0 => {
                     if self.ui3.update.busy {
@@ -10223,6 +10630,9 @@ impl App {
             Some(PanelKind::Versions) => self.ui3.versions.rows.len(),
             Some(PanelKind::Jobs) => self.ui3.jobs.jobs.len(),
             Some(PanelKind::Vault) => self.ui3.vault.entries.len(),
+            Some(PanelKind::RecycleBin) => self.ui3.bin_entries.len(),
+            Some(PanelKind::Home) => self.ui3.home_rows.len(),
+            Some(PanelKind::ControlPanel) => ui3::CONTROL_ITEMS.len(),
             _ => 0,
         };
         match vk {
@@ -10274,6 +10684,14 @@ impl App {
                             _ => Some(0),
                         };
                     }
+                } else if self.ui3.panel_kind() == Some(PanelKind::MapNetwork) {
+                    if let Some(p) = self.ui3.panel.as_mut() {
+                        let n = p.inputs.len().max(1);
+                        p.focus_row = Some(match p.focus_row {
+                            Some(i) if i + 1 < n => i + 1,
+                            _ => 0,
+                        });
+                    }
                 }
             }
             v if v == VK_BACK.0 as u32 => {
@@ -10310,6 +10728,11 @@ impl App {
                     }
                     (Some(PanelKind::Jobs), Some(_)) => {
                         let _ = self.panel_activate(0);
+                    }
+                    (Some(PanelKind::MapNetwork), Some(i)) if i + 1 < 4 => {
+                        if let Some(p) = self.ui3.panel.as_mut() {
+                            p.focus_row = Some(i + 1);
+                        }
                     }
                     (Some(PanelKind::Versions), _) => {
                         let _ = self.panel_activate(if count > 0 { 0 } else { 2 });

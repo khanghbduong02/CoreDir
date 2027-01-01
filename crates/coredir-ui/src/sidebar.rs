@@ -27,6 +27,8 @@ pub struct SidebarData {
     pub cloud: Vec<SidebarPin>,
     /// Network shares found by Windows (mapped, remembered and discovered).
     pub network: Vec<SidebarPin>,
+    /// Known folders under "Libraries" (Documents, Music, Pictures, Videos).
+    pub libraries: Vec<SidebarPin>,
 }
 
 /// One Delete Vault entry shown in the sidebar (Phase 3C UI).
@@ -48,6 +50,7 @@ pub struct Sidebar {
     pub drives: Vec<SidebarDrive>,
     pub cloud: Vec<SidebarPin>,
     pub network: Vec<SidebarPin>,
+    pub libraries: Vec<SidebarPin>,
     pub drives_open: bool,
     /// Delete Vault is on (`VAULT on`).
     pub vault_on: bool,
@@ -72,6 +75,7 @@ impl Sidebar {
             drives: Vec::new(),
             cloud: Vec::new(),
             network: Vec::new(),
+            libraries: Vec::new(),
             drives_open: true,
             vault_on: false,
             vault_entries: Vec::new(),
@@ -84,6 +88,7 @@ impl Sidebar {
         self.drives = data.drives;
         self.cloud = data.cloud;
         self.network = data.network;
+        self.libraries = data.libraries;
     }
 
     /// Default pins followed by the user's pins (no path twice).
@@ -106,8 +111,14 @@ impl Sidebar {
 /// A sidebar row for the scene and for hit-testing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SidebarRowKind {
+    /// "Home": opens the Home panel (Quick Access pins and recent folders).
+    Home,
     HeaderQuickAccess,
     Pin(usize),
+    /// "Libraries" header shown when known folders exist.
+    HeaderLibraries,
+    /// Library folder `i` in `Sidebar::libraries`.
+    Library(usize),
     ThisPc,
     Drive(usize),
     /// "Cloud" header shown when cloud folders exist.
@@ -121,6 +132,8 @@ pub enum SidebarRowKind {
     /// "Map network drive...": opens the Windows Map Network Drive dialog.
     MapNetwork,
     RecycleBin,
+    /// "Control Panel": opens the in-app Control Panel launcher panel.
+    ControlPanel,
     /// "Updates" / "Updates (new)"; a click opens the Updates panel.
     Updates,
     /// "Settings": opens the Settings panel (Folder Options).

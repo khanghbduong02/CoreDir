@@ -1,8 +1,24 @@
 # Changelog
 
-All notable changes to CoreDir. The project is at version 0.3.0. A 1.0.0
+All notable changes to CoreDir. The project is at version 0.4.0. A 1.0.0
 release is not cut yet: there is no signed package and no clean-VM or 30-minute
 use test (see `docs/status.md`).
+
+## 0.4.0 — 1 January 2027 (D-111)
+
+### File Explorer gaps closed on the test PC
+
+- Recycle Bin panel (`PANEL recyclebin`, sidebar Recycle Bin row): lists `$I`/`$R` pairs from the current user's Recycle Bin on every local drive (newest first) and reads the real Windows Explorer `$I` v2 record layout (4-byte character count at offset 24, UTF-16 path at offset 28) as well as legacy CoreDir 0.3.0 records without the count; `write_info` now writes the Explorer layout too. Restore requires an absolute original path and moves `$R` back with `MoveFileW` (never replaces an existing item; missing parents created; name clash becomes `<stem> (2)<ext>`); Delete forever and Empty Recycle Bin ask a second time; Refresh rereads the bin. `entries_in` collects `$R` names and types in one directory pass. Helper command `PANELROW <n>` selects a panel row; `coredir-fs::recycle` adds `BinEntry`, `list_bin`, `restore_entry`, `purge_entry` with unit tests for the Explorer layout, the legacy layout and a refused relative original path.
+- Home panel (`PANEL home`, sidebar Home row): Quick Access pins first, then recent folders; Open, Refresh and Close. Recent folders persist to `<local>/recent.txt` and load at start (still also kept in memory for address suggestions).
+- Libraries: sidebar section with Documents, Music, Pictures and Videos known folders when present (`Library(i)` row kind, `library` in `sidebar_items`).
+- Map network drive panel (`PANEL mapnetwork`, sidebar row): drive letter, share path, optional user name and password; Connect uses `WNetAddConnection2W` with profile update, Disconnect uses `WNetCancelConnection2W`; errors map to readable text; the password is kept in memory only and shown as `********` in `STATUS` (`fields`); the mapped share is added to the sidebar network rows. Helper `PANELFIELD` accepts the panel's four fields.
+- Control Panel launcher (`PANEL controlpanel`, sidebar row): ten pages (Control Panel home, System, Programs and Features, Device Manager, Network connections, Sound, Power options, Display, Date and time, Windows Update); opens through the shell in the interactive window only; helper mode shows a notice.
+- Drive right-click menu in the sidebar (interactive window only): Open, Format... (Windows `SHFormatDrive` dialog; the user still confirms the format), Disk Management (`diskmgmt.msc`).
+- Drag out now offers copy and move (`SHDoDragDrop` with `DROPEFFECT_COPY | DROPEFFECT_MOVE`); the drop target performs the action.
+- Tests: 316 pass, 0 failed, 1 ignored (`perf_probe`); new `apps/coredir/tests/tools.rs::gap_panels_home_network_control_recycle` on this PC (Home panel row and open, `recent.txt`, Map network drive field checks and password masking, Control Panel rows and helper-mode notice, Recycle Bin restore and two-click delete forever on a controlled bin fixture with a Windows Explorer-format `$I` record; the user's Recycle Bin is not read or changed by the test, sidebar rows). The new panels were checked through helper commands and unit/integration tests, not clicked in a visible window. The SMB connect path was not run end to end (no SMB share on this PC); the Format and Disk Management dialogs were not opened in tests. Disconnect uses `CONNECT_UPDATE_PROFILE` so a remembered mapping is removed; that path was not run against a share either.
+- Test PC recorded on the website: ABS Gaming PC, Intel Core i9-14900KF (24 cores / 32 threads, 3.2 GHz), 32 GB RAM (2 × 16 GB Team Group DDR5-6400), NVIDIA GeForce RTX 5070 Ti, Patriot P400L 2000 GB NVMe SSD + 2 × Micron 5400 480 GB SATA SSD, Windows 11 Home 26H2 build 26300.10251 x64, 125% display scaling, Defender real-time protection on.
+- Release: version 0.4.0; installer `dist/CoreDirSetup-x64.exe` 7,487,226 B, SHA-256 `5dedbe140984267b0fb10ad5262b55986673bcd3888df91ffbe2af7027cae3c4`; `website/latest.json` updated. Benchmarks and gates were not re-recorded for 0.4.0; the record remains the D-109 (0.2.0) record.
+- Still not a full File Explorer replacement: Group by, full shell namespace browsing beyond the Recycle Bin and the Control Panel list, full network tree, SMB credentials for UNC paths in the address bar, partition creation/management beyond the Windows dialogs, 5F file converter, ARM64 and code signing are not built.
 
 ## 0.3.0 — 31 December 2026 (D-110)
 

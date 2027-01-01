@@ -13,8 +13,8 @@ use windows::Win32::System::ProcessStatus::{
 };
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::UI::Shell::{
-    SHGetKnownFolderPath, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures,
-    KNOWN_FOLDER_FLAG,
+    SHGetKnownFolderPath, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music,
+    FOLDERID_Pictures, FOLDERID_Videos, KNOWN_FOLDER_FLAG,
 };
 
 /// Private working set (Task Manager "Memory" column) and private commit, in bytes.
@@ -96,6 +96,20 @@ pub fn load_sidebar_data() -> SidebarData {
         if let Some(path) = known_folder(id) {
             if std::path::Path::new(&path).is_dir() {
                 data.pins.push(SidebarPin { label: label.to_string(), path });
+            }
+        }
+    }
+    // File Explorer Libraries: Documents, Music, Pictures and Videos known folders.
+    let libraries: [(&str, *const GUID); 4] = [
+        ("Documents", &FOLDERID_Documents),
+        ("Music", &FOLDERID_Music),
+        ("Pictures", &FOLDERID_Pictures),
+        ("Videos", &FOLDERID_Videos),
+    ];
+    for (label, id) in libraries {
+        if let Some(path) = known_folder(id) {
+            if std::path::Path::new(&path).is_dir() {
+                data.libraries.push(SidebarPin { label: label.to_string(), path });
             }
         }
     }

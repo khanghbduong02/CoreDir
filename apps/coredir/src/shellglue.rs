@@ -542,6 +542,47 @@ pub fn show_basic_menu(hwnd: HWND, x_px: i32, y_px: i32) -> u32 {
     }
 }
 
+/// Drive right-click menu command ids (D-111).
+pub const DRIVE_MENU_OPEN: u32 = 1;
+pub const DRIVE_MENU_FORMAT: u32 = 2;
+pub const DRIVE_MENU_DISKMGMT: u32 = 3;
+
+/// Popup menu of a sidebar drive: Open, Format... and Disk Management.
+/// Returns the chosen command id (0 = cancelled). Must run on the UI thread.
+pub fn show_drive_menu(hwnd: HWND, x_px: i32, y_px: i32) -> u32 {
+    unsafe {
+        let Ok(hm) = CreatePopupMenu() else { return 0 };
+        let item = |hm: HMENU, id: u32, text: &str| {
+            let w = wide0(text);
+            let _ = AppendMenuW(hm, MF_STRING, id as usize, PCWSTR(w.as_ptr()));
+        };
+        item(hm, DRIVE_MENU_OPEN, "Open");
+        let _ = AppendMenuW(hm, MF_SEPARATOR, 0, PCWSTR::null());
+        item(hm, DRIVE_MENU_FORMAT, "Format...");
+        item(hm, DRIVE_MENU_DISKMGMT, "Disk Management");
+        let cmd = TrackPopupMenuEx(hm, TPM_RETURNCMD.0 | TPM_RIGHTBUTTON.0, x_px, y_px, hwnd, None).0 as u32;
+        let _ = DestroyMenu(hm);
+        cmd
+    }
+}
+
+// SHFormatDrive opens the Windows Format dialog for one drive letter
+// (0 = A:, 1 = B:, ...). It is exported by shell32 but not in the windows
+// crate bindings, so declare it here.
+#[link(name = "shell32")]
+extern "system" {
+    fn SHFormatDrive(hwnd: HWND, drive: u32, fmt_id: u32, options: u32) -> u32;
+}
+
+/// Open the Windows Format dialog for a drive index (0 = A:). The user still
+/// has to confirm the format in the Windows dialog; nothing is formatted here.
+pub fn format_drive(hwnd: HWND, drive_index: u32) {
+    const SHFMT_ID_DEFAULT: u32 = 0xFFFF;
+    unsafe {
+        let _ = SHFormatDrive(hwnd, drive_index, SHFMT_ID_DEFAULT, 0);
+    }
+}
+
 /// Popup menu shown when Right-click is used inside an archive folder:
 /// 1 = extract all to the folder next to the archive, 2 = extract selected,
 /// 3 = cancel the running extraction (only offered while one runs).
@@ -910,12 +951,18 @@ pub fn drag_file_list(data: &windows::Win32::System::Com::IDataObject) -> Result
     }
 }
 
-/// Start an Explorer-style drag from CoreDir with copy semantics. Blocks
-/// until the user drops or cancels (the shell runs the drag loop). Must run
-/// on the window thread.
+/// Start an Explorer-style drag from CoreDir. Both copy and move are offered
+/// to the drop target (Ctrl = copy, Shift = move on the same drive, the
+/// default follows the target's Explorer rules); the target performs the
+/// file action. Blocks until the user drops or cancels (the shell runs the
+/// drag loop). Must run on the window thread.
 pub fn start_drag(hwnd: HWND, paths: &[String]) -> Result<(), String> {
-    use windows::Win32::System::Ole::{DROPEFFECT_COPY, IDropSource};
+    use windows::Win32::System::Ole::{DROPEFFECT_COPY, DROPEFFECT_MOVE, IDropSource};
     let data = drag_data_object(paths)?;
     let src: IDropSource = windows::core::ComObject::new(DirDropSource).into_interface();
-    unsafe { SHDoDragDrop(hwnd, &data, &src, DROPEFFECT_COPY).map(|_| ()).map_err(|e| format!("Drag failed: {e}")) }
+    unsafe {
+        SHDoDragDrop(hwnd, &data, &src, DROPEFFECT_COPY | DROPEFFECT_MOVE)
+            .map(|_| ())
+            .map_err(|e| format!("Drag failed: {e}"))
+    }
 }

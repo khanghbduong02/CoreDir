@@ -24,7 +24,7 @@ cargo build --release --workspace
   --file coredir-update.exe=target\release\coredir-update.exe
 ```
 
-The recorded package is `dist/CoreDirSetup-x64.exe`: **7,451,783 B** (target ≤ 8 MB), 7 files, raw 15,687,680 B, compressed 6,853,239 B, SHA-256 `a3d7bb168e9f2d897ec52c62e1b7affe2a30cc3ccd6669e00299d36f8de462b1` (D-110 rebuild for 0.3.0; the app asks `zip` for the `deflate` feature only, and update-mode usage errors exit with a message on stderr without a modal box).
+The recorded package is `dist/CoreDirSetup-x64.exe`: **7,487,226 B** (target ≤ 8 MB), 7 files, raw 15,773,184 B, compressed 6,888,682 B, SHA-256 `5dedbe140984267b0fb10ad5262b55986673bcd3888df91ffbe2af7027cae3c4` (D-111 rebuild for 0.4.0; the app asks `zip` for the `deflate` feature only, and update-mode usage errors exit with a message on stderr without a modal box).
 
 Start the installer with no arguments (double-click) for the wizard:
 
@@ -41,7 +41,7 @@ Install from the command line (no admin rights):
 - Default folder: `%LOCALAPPDATA%\Programs\CoreDir`; `--dir <folder>` changes it.
 - Files are written to `<name>.coredir-part` and renamed.
 - Registry (HKCU only, skipped with `--no-registry`):
-  - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CoreDir`: `DisplayName`, `DisplayVersion` (0.3.0), `Publisher`, `InstallLocation`, `DisplayIcon`, `UninstallString`.
+  - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CoreDir`: `DisplayName`, `DisplayVersion` (0.4.0), `Publisher`, `InstallLocation`, `DisplayIcon`, `UninstallString`.
   - `--shell-startup`: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\CoreDirShell` = `"<dir>\coredir-shell.exe" --start`.
   - `--context-menu`: `HKCU\Software\Classes\Directory\shell\CoreDir` (`Open folder with CoreDir`).
 - Start Menu shortcut: `install` creates `CoreDir.lnk` in `%APPDATA%\Microsoft\Windows\Start Menu\Programs` (through `IShellLinkW` + `IPersistFile`, target `<dir>\coredir.exe`). `--shortcut-dir <folder>` puts the shortcut in another folder; `--no-registry` without `--shortcut-dir` makes no shortcut. No desktop shortcut.
@@ -67,6 +67,7 @@ Verified in temporary folders with `--no-registry` (no registry key was touched)
 2. `<tmp>\inst\coredir-setup.exe uninstall --dir <tmp>\inst --no-registry --yes --shortcut-dir <tmp>\sc` → install folder removed, shortcut removed, no temp uninstaller left.
 3. Automated test `apps/coredir-setup/tests/install.rs` does the same with a small packed payload (passes).
 4. Earlier D-104/D-106 checks with a 6-file payload: install, uninstall from inside the install folder, user data kept by default, `--delete-data --data-dir <tmp>\data` removed the data folder.
+5. D-111, real `dist/CoreDirSetup-x64.exe` (0.4.0): `install --dir <tmp>\inst --no-registry --shortcut-dir <tmp>\sc` wrote 7 files and `CoreDir.lnk`; the installed `coredir.exe --stdio` reported `"current":"0.4.0"`; `uninstall --dir <tmp>\inst --no-registry --yes --shortcut-dir <tmp>\sc` removed the install folder and the shortcut and kept the separate data folder (expected without `--delete-data`).
 5. D-108, real `dist/CoreDirSetup-x64.exe`: installed into a temp folder with `--no-registry --shortcut-dir`; the installed `coredir.exe --stdio` ran `SET update_manifest <temp latest.json>` (version 0.2.0 pointing at the real installer with its SHA-256), `PANEL updates`, `PANELCLICK 0` (check: available 0.2.0), `PANELCLICK 1` (download: 7,047,631 B, SHA-256 verified), `PANELCLICK 1` (install: `installing`): the helper exited with code 0, the setup replaced the 7 files in the install folder, and a new `coredir.exe` process started from that folder. A second run with a manifest that has a syntax error showed the error in the panel and in the helper reply. Temporary folders, profile and processes were removed afterwards.
 
 Not verified / not built:
@@ -103,7 +104,7 @@ Manifest JSON:
 Commands:
 
 ```powershell
-coredir-update check --manifest <file|url> --current 0.3.0 --state update-state.json [--force] [--now <unix>]
+coredir-update check --manifest <file|url> --current 0.4.0 --state update-state.json [--force] [--now <unix>]
 coredir-update skip --version 1.0.0 --state update-state.json
 coredir-update download --manifest <file|url> --dest downloads --state update-state.json
 ```

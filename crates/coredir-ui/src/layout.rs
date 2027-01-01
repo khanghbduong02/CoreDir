@@ -357,10 +357,17 @@ pub fn sidebar_rows(rect: Rect, sb: &Sidebar) -> Vec<SidebarRow> {
         });
         y += SIDEBAR_ROW_H;
     };
+    add(8.0, SidebarRowKind::Home, "Home".to_string(), String::new());
     add(10.0, SidebarRowKind::HeaderQuickAccess, "Quick Access".to_string(), String::new());
     let pins = sb.all_pins();
     for (i, pin) in pins.iter().enumerate() {
         add(16.0, SidebarRowKind::Pin(i), pin.label.clone(), String::new());
+    }
+    if !sb.libraries.is_empty() {
+        add(10.0, SidebarRowKind::HeaderLibraries, "Libraries".to_string(), String::new());
+        for (i, lib) in sb.libraries.iter().enumerate() {
+            add(16.0, SidebarRowKind::Library(i), lib.label.clone(), String::new());
+        }
     }
     let arrow = if sb.drives_open { "\u{25BE}" } else { "\u{25B8}" };
     add(8.0, SidebarRowKind::ThisPc, format!("{arrow} This PC"), String::new());
@@ -381,6 +388,7 @@ pub fn sidebar_rows(rect: Rect, sb: &Sidebar) -> Vec<SidebarRow> {
     }
     add(22.0, SidebarRowKind::MapNetwork, "Map network drive...".to_string(), String::new());
     add(8.0, SidebarRowKind::RecycleBin, "Recycle Bin".to_string(), String::new());
+    add(8.0, SidebarRowKind::ControlPanel, "Control Panel".to_string(), String::new());
     let updates_label = if sb.update_new { "Updates (new)" } else { "Updates" };
     add(8.0, SidebarRowKind::Updates, updates_label.to_string(), String::new());
     add(8.0, SidebarRowKind::Settings, "Settings".to_string(), String::new());
@@ -455,6 +463,7 @@ pub fn sidebar_hit(rows: &[SidebarRow], x: f32, y: f32) -> Option<SidebarRowKind
 mod tests {
     use super::*;
     use crate::sidebar::{SidebarDrive, SidebarPin};
+    use crate::sidebar::SidebarRowKind;
 
     fn approx(a: f32) -> f32 {
         (a * 7.0 + 6.0).round() // fake text measure: 7 DIP per char + padding
@@ -599,6 +608,7 @@ mod tests {
             ],
             cloud: Vec::new(),
             network: Vec::new(),
+            libraries: vec![SidebarPin { label: "Documents".into(), path: "C:\\Users\\u\\Documents".into() }],
         });
         let r = sidebar_rect(1600.0, 1000.0, 0.0);
         let rows = sidebar_rows(r, &sb);
@@ -606,24 +616,28 @@ mod tests {
         assert_eq!(
             kinds,
             vec![
+                SidebarRowKind::Home,
                 SidebarRowKind::HeaderQuickAccess,
                 SidebarRowKind::Pin(0),
+                SidebarRowKind::HeaderLibraries,
+                SidebarRowKind::Library(0),
                 SidebarRowKind::ThisPc,
                 SidebarRowKind::Drive(0),
                 SidebarRowKind::Drive(1),
                 SidebarRowKind::Network,
                 SidebarRowKind::MapNetwork,
                 SidebarRowKind::RecycleBin,
+                SidebarRowKind::ControlPanel,
                 SidebarRowKind::Updates,
                 SidebarRowKind::Settings,
                 SidebarRowKind::VaultHeader,
             ]
         );
-        assert_eq!(rows[2].label, "\u{25BE} This PC");
-        assert_eq!(rows[3].detail, "100 GB free");
-        let hit = sidebar_hit(&rows, 20.0, rows[3].rect.t + 4.0);
+        assert_eq!(rows[5].label, "\u{25BE} This PC");
+        assert_eq!(rows[6].detail, "100 GB free");
+        let hit = sidebar_hit(&rows, 20.0, rows[6].rect.t + 4.0);
         assert_eq!(hit, Some(SidebarRowKind::Drive(0)));
-        assert_eq!(sidebar_hit(&rows, 20.0, rows[0].rect.t + 4.0), Some(SidebarRowKind::HeaderQuickAccess));
+        assert_eq!(sidebar_hit(&rows, 20.0, rows[0].rect.t + 4.0), Some(SidebarRowKind::Home));
         assert_eq!(sidebar_hit(&rows, 20.0, r.b - 2.0), None);
         // Collapsed "This PC": the drives disappear from the sidebar.
         sb.drives_open = false;
@@ -632,17 +646,21 @@ mod tests {
         assert_eq!(
             kinds,
             vec![
+                SidebarRowKind::Home,
                 SidebarRowKind::HeaderQuickAccess,
                 SidebarRowKind::Pin(0),
+                SidebarRowKind::HeaderLibraries,
+                SidebarRowKind::Library(0),
                 SidebarRowKind::ThisPc,
                 SidebarRowKind::Network,
                 SidebarRowKind::MapNetwork,
                 SidebarRowKind::RecycleBin,
+                SidebarRowKind::ControlPanel,
                 SidebarRowKind::Updates,
                 SidebarRowKind::Settings,
                 SidebarRowKind::VaultHeader,
             ]
         );
-        assert_eq!(rows[2].label, "\u{25B8} This PC");
+        assert_eq!(rows[5].label, "\u{25B8} This PC");
     }
 }

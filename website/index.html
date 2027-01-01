@@ -38,13 +38,13 @@
     <section class="hero" id="top">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> Version <span data-update="version">0.3.0</span> · Windows 11 x64 · MIT License</p>
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> Version <span data-update="version">0.4.0</span> · Windows 11 x64 · MIT License</p>
           <h1>A fast, light file manager for <span class="grad">Windows 11</span>.</h1>
           <p class="lead">Native Rust. No Electron, no WebView. CoreDir lists folders with 100,000 files in milliseconds, searches millions of names as you type, previews almost anything, and keeps a safety net for the files you delete.</p>
           <div class="cta-row">
             <a class="btn btn-primary btn-lg" data-download href="https://github.com/khanghbduong02/CoreDir/releases/latest/download/CoreDirSetup-x64.exe">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span>Download for Windows<small data-update="size">7.11 MB</small></span>
+              <span>Download for Windows<small data-update="size">7.14 MB</small></span>
             </a>
             <a class="btn btn-ghost btn-lg" href="https://github.com/khanghbduong02/CoreDir">View source on GitHub</a>
           </div>
@@ -89,7 +89,7 @@
                 <div class="shot-row"><span class="fi fi-folder" aria-hidden="true"></span><span class="nm">Installers</span><span>&#8212;</span></div>
                 <div class="shot-row sel"><span class="fi fi-png" aria-hidden="true">PNG</span><span class="nm">screenshot-2026.png</span><span>1.2 MB</span></div>
                 <div class="shot-row"><span class="fi fi-pdf" aria-hidden="true">PDF</span><span class="nm">invoice-0142.pdf</span><span>184 KB</span></div>
-                <div class="shot-row"><span class="fi fi-zip" aria-hidden="true">ZIP</span><span class="nm">release-0.3.0.zip</span><span>6.7 MB</span></div>
+                <div class="shot-row"><span class="fi fi-zip" aria-hidden="true">ZIP</span><span class="nm">release-0.4.0.zip</span><span>6.7 MB</span></div>
                 <div class="shot-row"><span class="fi fi-txt" aria-hidden="true">TXT</span><span class="nm">notes.txt</span><span>3 KB</span></div>
                 <div class="shot-row"><span class="fi fi-vid" aria-hidden="true">MP4</span><span class="nm">demo-clip.mp4</span><span>14.8 MB</span></div>
                 <div class="shot-row"><span class="fi fi-folder" aria-hidden="true"></span><span class="nm">Archive</span><span>&#8212;</span></div>
@@ -212,11 +212,24 @@
             <h3>File operation dialogs and settings in 0.3.0</h3>
             <p>Copies, moves, Recycle Bin deletes, undo/redo and ZIP compression open a Progress panel with a percentage bar, Pause/Resume and Cancel (archive extraction keeps its own progress and cancel; backup jobs report in the Jobs panel). Name clashes open a conflict dialog: Replace, Skip, Keep both or Cancel. Ctrl+, or the sidebar Settings row opens a Settings panel (theme, default view, folders first, hidden items, verify copies, warm helper). Alt+Enter opens the Windows Properties dialog. Network in the sidebar scans network shares in the background on click and adds Map network drive. Closed in 0.2.0: List and Tiles views, hidden items (Ctrl+H), the New submenu, batch rename, Compress to ZIP, drag and drop, Share, Open with, pin/unpin, cloud folders and network shares. All of this is covered by helper-command tests; the new panels were not clicked through in a visible window.</p>
           </article>
+
+          <article class="card">
+            <span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v4"/><path d="M8 14h8M8 18h5"/><path d="M17 16v5m0 0 2-2m-2 2-2-2"/></svg></span>
+            <h3>Recycle Bin, Home and Control Panel in 0.4.0</h3>
+            <p>An in-app Recycle Bin lists deleted items from every drive (it reads the Windows Explorer <code>$I</code> record format), restores them to the original folder without overwriting anything (a name clash becomes <code>name (2).ext</code>), deletes one item forever or empties the bin after a second click. The Home panel shows Quick Access pins and recent folders (saved to <code>recent.txt</code>), the sidebar has a Libraries section (Documents, Music, Pictures, Videos), and a Control Panel launcher opens ten common pages. Right-click a drive in the sidebar for Open, Format... and Disk Management. Map network drive takes a drive letter, share path and optional SMB user name and password in its own panel (the password is kept in memory only and masked in status). Dragging files out now offers copy and move. All of this is covered by helper-command tests; the new panels were not clicked through in a visible window.</p>
+          </article>
         </div>
 
         <div class="also">
           <h3>Also in the box</h3>
           <ul class="chips">
+            <li>Recycle Bin panel: list, Restore, Delete forever, Empty, Refresh</li>
+            <li>Home panel with pins and recent folders (recent.txt)</li>
+            <li>Libraries: Documents, Music, Pictures, Videos</li>
+            <li>Control Panel launcher panel</li>
+            <li>Map network drive with optional SMB credentials</li>
+            <li>Drive right-click: Open, Format..., Disk Management</li>
+            <li>Drag out with copy or move</li>
             <li>Progress panel with Pause/Resume/Cancel; conflict dialog (Replace, Skip, Keep both)</li>
             <li>Settings panel (Ctrl+,); Alt+Enter Windows Properties</li>
             <li>Network share scan and Map network drive in the sidebar</li>
@@ -247,7 +260,7 @@
         <div class="section-head">
           <p class="kicker">Measured, not claimed</p>
           <h2>Numbers from the built-in benchmark tool</h2>
-          <p class="section-lead">Test PC: Intel Core i9-14900KF, 32 GB RAM, NVMe SSD, Windows 11, 125% display scaling, Defender real-time protection on. Medians of 5 runs on the 0.2.0 binaries or the recorded binary named in each table. The 0.3.0 binaries were not re-benchmarked; its changes are file-operation dialogs, Settings, network discovery and tests, not engine paths. Every table, gate output and the benchmark tool itself are in <a href="https://github.com/khanghbduong02/CoreDir/tree/main/bench-results">bench-results</a> on GitHub.</p>
+          <p class="section-lead"><strong>Tested on this PC:</strong> ABS Gaming PC with an Intel Core i9-14900KF (24 cores, 32 threads, 3.2 GHz), 32 GB RAM (2 &#215; 16 GB Team Group DDR5-6400), NVIDIA GeForce RTX 5070 Ti, a Patriot P400L 2000 GB NVMe SSD and 2 &#215; Micron 5400 480 GB SATA SSDs (volumes C: 898.9 GB, D: 1100.3 GB, E: 960.2 GB), Windows 11 Home 26H2 build 26300.10251 x64, 125% display scaling and Defender real-time protection on. CoreDir 0.4.0 was built and tested on this configuration: the workspace test suite passes (316 tests, 0 failed, 1 ignored) and the 0.4.0 features (Recycle Bin Restore and Delete forever on a controlled bin fixture with a Windows Explorer-format record, Home/Recent, Libraries, Map network drive input checks, Control Panel launcher, sidebar rows) were exercised through helper commands and an integration test on this PC; the user's real Recycle Bin was read only to confirm Explorer-deleted item names parse correctly and was not changed by the test. The benchmark numbers below are medians of 5 runs on the 0.2.0 binaries or the recorded binary named in each table, measured on the same PC earlier; the 0.3.0 and 0.4.0 binaries were not re-benchmarked because their changes are UI and file-action behavior, not engine paths. Every table, gate output and the benchmark tool itself are in <a href="https://github.com/khanghbduong02/CoreDir/tree/main/bench-results">bench-results</a> on GitHub.</p>
         </div>
 
         <div class="table-wrap" role="region" aria-label="CoreDir benchmark results" tabindex="0">
@@ -361,7 +374,7 @@
             <p>It is the same <code>latest.json</code> that this site reads for the download button. The version, installer URL, SHA-256 and release notes live in one place.</p>
           </div>
           <pre aria-label="Example update manifest"><code>{
-  "version": "0.3.0",
+  "version": "0.4.0",
   "url": "https://github.com/khanghbduong02/CoreDir/releases/latest/download/CoreDirSetup-x64.exe",
   "sha256": "&lt;64 hex digits&gt;",
   "notes": "What changed in this version",
@@ -387,7 +400,7 @@
           <div class="note-card">
             <h3>Good to know</h3>
             <ul class="check-list">
-              <li>Installer size: about <span data-update="size">7.07 MB</span>; it unpacks seven files: the app, content search helper, preview helper, shell host, shell, setup and updater.</li>
+              <li>Installer size: about <span data-update="size">7.14 MB</span>; it unpacks seven files: the app, content search helper, preview helper, shell host, shell, setup and updater.</li>
               <li>The installer is <strong>not code-signed yet</strong>. Windows SmartScreen may show a warning: choose <em>More info</em> and then <em>Run anyway</em>.</li>
               <li>Uninstall from <em>Settings &gt; Apps &gt; CoreDir</em>. Your settings and data are kept unless you answer no twice; nothing is removed silently.</li>
               <li>Settings live in <code>%APPDATA%\CoreDir</code>; indexes, versions, vault and jobs live in <code>%LOCALAPPDATA%\CoreDir</code>.</li>
@@ -403,17 +416,17 @@
           <div class="download-main">
             <img src="assets/icon.png" width="72" height="72" alt="CoreDir logo" class="dl-logo">
             <div>
-              <h2>Get CoreDir <span data-update="version">0.3.0</span></h2>
+              <h2>Get CoreDir <span data-update="version">0.4.0</span></h2>
               <p class="section-lead small">For Windows 11 x64. Installs for the current user only.</p>
             </div>
             <a class="btn btn-primary btn-lg btn-block" data-download href="https://github.com/khanghbduong02/CoreDir/releases/latest/download/CoreDirSetup-x64.exe">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span>Download CoreDirSetup-x64.exe<small data-update="size">7.11 MB</small></span>
+              <span>Download CoreDirSetup-x64.exe<small data-update="size">7.14 MB</small></span>
             </a>
             <dl class="dl-meta">
-              <div><dt>Version</dt><dd data-update="version">0.3.0</dd></div>
-              <div><dt>Released</dt><dd data-update="published">2026-12-31</dd></div>
-              <div><dt>Size</dt><dd data-update="size">7.07 MB</dd></div>
+              <div><dt>Version</dt><dd data-update="version">0.4.0</dd></div>
+              <div><dt>Released</dt><dd data-update="published">2027-01-01</dd></div>
+              <div><dt>Size</dt><dd data-update="size">7.14 MB</dd></div>
               <div><dt>License</dt><dd>MIT</dd></div>
             </dl>
           </div>
@@ -438,17 +451,17 @@
         <div class="section-head">
           <p class="kicker">Honest limits</p>
           <h2>What is not there yet</h2>
-          <p class="section-lead">CoreDir is a real, working app at version 0.3.0. It is also young. Here is what it does not do today, so you can decide before you download.</p>
+          <p class="section-lead">CoreDir is a real, working app at version 0.4.0. It is also young. Here is what it does not do today, so you can decide before you download.</p>
         </div>
         <ul class="limits">
           <li><strong>Windows 11 x64 only.</strong> An ARM64 build is not made yet.</li>
           <li><strong>Not code-signed yet.</strong> Windows SmartScreen may warn on first run.</li>
-          <li><strong>New in 0.2.0 and 0.3.0 and not clicked on screen.</strong> Drag and drop, the New submenu, batch rename, Compress to ZIP, Share, Open with, List/Tiles views, hidden items, pin/unpin, the Progress and conflict dialogs, the Settings panel, Alt+Enter Windows Properties, network scan and Map network drive were checked through helper commands and tests, but not clicked through in a visible window.</li>
-          <li><strong>Still not a complete File Explorer replacement.</strong> Recycle Bin, Control Panel and other shell namespaces still open in Windows Explorer; dragging files out copies only; there is no Home/Recent view, Group by, Libraries, or drive right-click format/partition tools; SMB credentials are asked by the Windows Map network drive dialog, not by the in-app address bar.</li>
+          <li><strong>New in 0.2.0 to 0.4.0 and not clicked on screen.</strong> Drag and drop (including drag-out copy or move), the New submenu, batch rename, Compress to ZIP, Share, Open with, List/Tiles views, hidden items, pin/unpin, the Progress, conflict and Settings panels, Alt+Enter Windows Properties, network scan, the Recycle Bin, Home, Map network drive and Control Panel panels, and the drive right-click menu were checked through helper commands and tests, but not clicked through in a visible window.</li>
+          <li><strong>Closer, but not a complete File Explorer replacement.</strong> 0.4.0 adds an in-app Recycle Bin (list, restore, delete forever, empty), Home/Recent, Libraries, a Control Panel launcher, drive right-click Open / Format... / Disk Management, SMB credentials for mapped drives and drag-out copy or move. Still missing: Group by; shell namespace browsing beyond the Recycle Bin and the ten-page Control Panel list; a full network tree; SMB credentials for UNC paths typed in the address bar; and partition creation or management outside the Windows dialogs. Drag-out move depends on what the drop target accepts, and the Format dialog still needs the user to confirm the format. The Recycle Bin, Home, Map network drive, Control Panel and drive menu were not clicked in a visible window, and no SMB share was available on this PC for an end-to-end map test.</li>
           <li><strong>No built-in file converter yet.</strong> A Filee-style offline converter (300+ formats, optional FFmpeg and LibreOffice) is planned as Phase 5F in the build plan; no converter code exists yet.</li>
           <li><strong>ZIP creation is basic and not always faster.</strong> CoreDir writes ZIP only (Deflate level 1). 7-Zip 26.02 makes smaller archives, compresses faster with -mx1, and extracts a small ZIP faster in our test; File Explorer opens a cached 10,000-entry ZIP faster (2.75 ms vs 7.38 ms).</li>
           <li><strong>Some Arke features are not there.</strong> Tags, workspaces, staging, a photo view, an ARM64 build and Arke's fast folder-to-Recycle-Bin path are not built. Arke's public numbers are on a different PC and were not reproduced here; see docs/competitors.md.</li>
-          <li><strong>Network browsing is limited.</strong> The sidebar shows cloud folders (OneDrive, Proton Drive, Google Drive, Dropbox), connected or remembered shares, and scans network shares on click (Windows network discovery can be slow on a dead network; at most six rows). There is no full network tree; SMB credentials use the Windows Map network drive dialog.</li>
+          <li><strong>Network browsing is limited.</strong> The sidebar shows cloud folders (OneDrive, Proton Drive, Google Drive, Dropbox), connected or remembered shares, and scans network shares on click (Windows network discovery can be slow on a dead network; at most six rows). Map network drive now asks for a drive letter, share path and optional SMB user name and password in its own panel (password kept in memory only); the SMB connect path was checked for input validation only because no SMB share was available on this PC. There is no full network tree and no SMB prompt for UNC paths in the address bar.</li>
           <li><strong>Background work needs the window open.</strong> Watched-folder versions, vault cleanup and scheduled jobs run while the CoreDir window is open; they do not run when it is closed.</li>
           <li><strong>Big jobs are not proven yet.</strong> The job engine is tested on 192 MiB; 100 GB scale and VSS snapshots are not measured or built. Open files are skipped with a warning.</li>
           <li><strong>A few files stay out of reach.</strong> Content search skips encrypted and image-only PDFs; ReFS block cloning is not available (NTFS only).</li>
@@ -485,7 +498,7 @@
       </div>
     </div>
     <div class="wrap footer-bottom">
-      <p>&#169; 2026 CoreDir contributors. Released under the MIT License.</p>
+      <p>&#169; 2027 CoreDir contributors. Released under the MIT License.</p>
       <p>Independent project. Not affiliated with Microsoft. File Explorer and rustyfiles are named only for comparison.</p>
     </div>
   </footer>

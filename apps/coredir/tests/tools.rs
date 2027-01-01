@@ -47,6 +47,7 @@ impl Helper {
         let mut child = Command::new(EXE)
             .arg("--stdio")
             .env("COREDIR_LOCAL_DIR", local)
+            .env("COREDIR_RECYCLE_BIN_DIR", local.join("bin"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -587,6 +588,156 @@ fn compress_progress_pause_resume_cancel() {
         .filter(|e| e.file_name().to_string_lossy().ends_with(".coredir-part"))
         .collect();
     assert!(parts.is_empty(), "canceled compress left a partial archive");
+}
+
+#[test]
+fn gap_panels_home_network_control_recycle() {
+    let rows_of = |st: &Value| -> Vec<String> {
+        st["panel"]["rows"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default()
+    };
+    let td = TempDir::new("gap");
+    let local = td.dir.clone();
+    let folder = local.join("work");
+    std::fs::create_dir_all(&folder).unwrap();
+    let fname = format!("coredir-gap-{}.txt", std::process::id());
+    let file = folder.join(&fname);
+    std::fs::write(&file, b"gap").unwrap();
+    // Controlled Recycle Bin folder for this test: the real user bin is never
+    // read or changed (Helper::start sets COREDIR_RECYCLE_BIN_DIR to it).
+    let bin_dir = local.join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let orig_dir = local.join("originals");
+    std::fs::create_dir_all(&orig_dir).unwrap();
+
+    let mut h = Helper::start(&local);
+    let ready = h.recv("ready");
+    assert_eq!(ready["event"].as_str(), Some("ready"), "{ready}");
+    let _ = h.open(&folder);
+
+    // Sidebar has Home, Libraries and Control Panel rows.
+    let st = h.status();
+    let items = st["sidebar_items"].as_array().cloned().unwrap_or_default();
+    for kind in ["home", "libraries_header", "library", "control_panel", "recycle_bin", "map_network"] {
+        assert!(items.iter().any(|r| r["kind"].as_str() == Some(kind)), "sidebar row {kind} missing: {items:?}");
+    }
+
+    // Home panel: the recent folder is listed, can be selected and opened.
+    let st = h.cmd("PANEL home");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("home"), "{st}");
+    let rows = rows_of(&st);
+    let want = folder.to_string_lossy().to_string();
+    let idx = rows
+        .iter()
+        .position(|r| r.trim_end_matches('\\').eq_ignore_ascii_case(want.trim_end_matches('\\')))
+        .unwrap_or_else(|| panic!("recent folder {want} missing from Home rows: {rows:?}"));
+    let _ = h.cmd(&format!("PANELROW {idx}"));
+    let st = h.cmd("PANELCLICK 0");
+    assert!(st["panel"].is_null(), "Home Open should close the panel: {st}");
+    let st = h.wait_ready();
+    assert_eq!(
+        st["folder"].as_str().map(|f| f.trim_end_matches('\\').eq_ignore_ascii_case(want.trim_end_matches('\\'))),
+        Some(true),
+        "{st}"
+    );
+    let saved = std::fs::read_to_string(local.join("recent.txt")).unwrap_or_default();
+    assert!(saved.to_lowercase().contains(&want.to_lowercase()), "recent.txt did not save the folder: {saved:?}");
+
+    // Map network drive: four fields, password masking and input checks.
+    let st = h.cmd("PANEL mapnetwork");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("mapnetwork"), "{st}");
+    let fields = st["panel"]["fields"].as_array().cloned().unwrap_or_default();
+    assert_eq!(fields.len(), 4, "four Map network fields expected: {st}");
+    let _ = h.cmd("PANELFIELD 0|Z");
+    let _ = h.cmd("PANELFIELD 1|not-a-share");
+    let _ = h.cmd("PANELFIELD 3|secretpw");
+    let st = h.cmd("PANELCLICK 0");
+    let msg = st["panel"]["message"].as_str().unwrap_or_default().to_string();
+    assert!(msg.contains("share path"), "invalid share must be refused: {st}");
+    assert!(!st.to_string().contains("secretpw"), "password must not appear in status: {st}");
+    assert_eq!(st["panel"]["fields"][3].as_str(), Some("********"), "password field must be masked: {st}");
+    let _ = h.cmd("PANELFIELD 0|not-a-letter");
+    let st = h.cmd("PANELCLICK 1");
+    let msg = st["panel"]["message"].as_str().unwrap_or_default().to_string();
+    assert!(msg.starts_with("Disconnect:") && msg.contains("drive letter"), "bad drive letter must be refused: {st}");
+    let st = h.cmd("PANELCLICK 2");
+    assert!(st["panel"].is_null(), "Close should close Map network drive: {st}");
+
+    // Control Panel launcher: rows, selection and helper-mode notice.
+    let st = h.cmd("PANEL controlpanel");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("controlpanel"), "{st}");
+    let rows = rows_of(&st);
+    assert_eq!(rows.len(), 10, "Control Panel rows: {rows:?}");
+    assert!(rows.iter().any(|r| r == "Device Manager"), "{rows:?}");
+    let st = h.cmd("PANELROW 3");
+    assert_eq!(st["panel"]["selected"].as_u64(), Some(3), "{st}");
+    let st = h.cmd("PANELCLICK 0");
+    let msg = st["panel"]["message"].as_str().unwrap_or_default().to_string();
+    assert!(msg.contains("helper mode"), "Control Panel is interactive only: {st}");
+    let st = h.cmd("PANELCLICK 1");
+    assert!(st["panel"].is_null(), "Close should close Control Panel: {st}");
+
+    // Recycle Bin panel with a controlled bin folder. The $I records use the
+    // Windows Explorer format (4-byte character count at offset 24, UTF-16
+    // path at offset 28), so this checks real Explorer-style records without
+    // touching the user's Recycle Bin.
+    let orig_file = orig_dir.join(&fname);
+    let write_explorer_pair = |tag: &str, orig: &Path, content: &[u8]| -> (PathBuf, PathBuf) {
+        let i = bin_dir.join(format!("$I{tag}.txt"));
+        let r = bin_dir.join(format!("$R{tag}.txt"));
+        std::fs::write(&r, content).unwrap();
+        let orig_s = orig.to_string_lossy().to_string();
+        let units: Vec<u16> = orig_s.encode_utf16().collect();
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&2u64.to_le_bytes());
+        raw.extend_from_slice(&(content.len() as u64).to_le_bytes());
+        raw.extend_from_slice(&1_800_000_000u64.to_le_bytes());
+        raw.extend_from_slice(&(units.len() as u32).to_le_bytes());
+        for u in &units {
+            raw.extend_from_slice(&u.to_le_bytes());
+        }
+        raw.extend_from_slice(&0u16.to_le_bytes());
+        std::fs::write(&i, &raw).unwrap();
+        (i, r)
+    };
+    let (i1, r1) = write_explorer_pair("ABC123", &orig_file, b"gap");
+    let st = h.cmd("PANEL recyclebin");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("recyclebin"), "{st}");
+    let rows = rows_of(&st);
+    assert_eq!(rows, vec![fname.clone()], "only the controlled bin entry is listed: {rows:?}");
+    let st = h.cmd("PANELROW 0");
+    assert_eq!(st["panel"]["selected"].as_u64(), Some(0), "{st}");
+    let st = h.cmd("PANELCLICK 0");
+    assert!(orig_file.exists(), "Restore must put the file back at the original path: {st}");
+    assert_eq!(std::fs::read(&orig_file).unwrap(), b"gap");
+    assert!(!r1.exists() && !i1.exists(), "the restored pair must leave the bin");
+    let rows = rows_of(&st);
+    assert!(rows.iter().any(|r| r.contains("empty")), "empty bin row expected: {rows:?}");
+    let st = h.cmd("PANELCLICK 4");
+    assert!(st["panel"].is_null(), "Close should close the Recycle Bin: {st}");
+
+    // Second pair: Delete forever asks first and removes $R and $I on the
+    // second click.
+    std::fs::remove_file(&orig_file).unwrap();
+    let (i2, r2) = write_explorer_pair("DEF456", &orig_file, b"gap2");
+    let st = h.cmd("PANEL recyclebin");
+    let rows = rows_of(&st);
+    assert_eq!(rows, vec![fname.clone()], "{rows:?}");
+    let st = h.cmd("PANELCLICK 1");
+    let msg = st["panel"]["message"].as_str().unwrap_or_default().to_string();
+    assert!(msg.contains("permanently"), "Delete forever must ask first: {st}");
+    let rows = rows_of(&st);
+    assert!(rows.iter().any(|r| r == &fname), "file must stay in the bin until the second click: {rows:?}");
+    assert!(r2.exists() && i2.exists(), "first click must not delete anything");
+    let st = h.cmd("PANELCLICK 1");
+    let rows = rows_of(&st);
+    assert!(!rows.iter().any(|r| r == &fname), "Delete forever must remove the file: {st}");
+    assert!(!r2.exists() && !i2.exists(), "Delete forever must remove $R and $I");
+    assert!(!orig_file.exists(), "deleted file must stay gone");
+    let st = h.cmd("PANELCLICK 4");
+    assert!(st["panel"].is_null(), "{st}");
 }
 
 fn crate_date() -> String {

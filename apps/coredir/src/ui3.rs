@@ -3,6 +3,7 @@
 //! helper replies (`coredir.exe --stdio` commands and the panel's own
 //! background requests share the same JSON lines).
 
+use coredir_fs::recycle::BinEntry;
 use coredir_ui::layout;
 use coredir_ui::scene::{OverlayButtonView, OverlayInputView, OverlayRowView, OverlayView, Rect};
 use coredir_ui::workspace::TextEdit;
@@ -10,6 +11,22 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 pub const JOB_KINDS: [&str; 3] = ["mirror", "twoway", "backup"];
+
+/// Control Panel pages the in-app launcher can open (D-111). Each item is
+/// (label, file or folder, parameters). Files in System32 are resolved by
+/// the app before ShellExecute.
+pub const CONTROL_ITEMS: [(&str, &str, &str); 10] = [
+    ("Control Panel home", "control.exe", ""),
+    ("System", "control.exe", "/name Microsoft.System"),
+    ("Programs and Features", "appwiz.cpl", ""),
+    ("Device Manager", "devmgmt.msc", ""),
+    ("Network connections", "ncpa.cpl", ""),
+    ("Sound", "mmsys.cpl", ""),
+    ("Power options", "powercfg.cpl", ""),
+    ("Display", "desk.cpl", ""),
+    ("Date and time", "timedate.cpl", ""),
+    ("Windows Update", "ms-settings:windowsupdate", ""),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PanelKind {
@@ -26,6 +43,14 @@ pub enum PanelKind {
     Conflict,
     /// Running file operation dialog with Pause and Cancel.
     Progress,
+    /// In-app Recycle Bin view: list, restore, delete forever, empty (D-111).
+    RecycleBin,
+    /// Home panel: Quick Access pins and recent folders (D-111).
+    Home,
+    /// Map network drive with optional SMB credentials (D-111).
+    MapNetwork,
+    /// In-app Control Panel launcher (D-111).
+    ControlPanel,
 }
 
 impl PanelKind {
@@ -38,6 +63,10 @@ impl PanelKind {
             "updates" | "update" => Some(PanelKind::Updates),
             "rename" | "batchrename" => Some(PanelKind::Rename),
             "settings" | "options" => Some(PanelKind::Settings),
+            "recyclebin" | "recycle" | "bin" => Some(PanelKind::RecycleBin),
+            "home" => Some(PanelKind::Home),
+            "mapnetwork" | "map-network" | "mapdrive" | "networkdrive" => Some(PanelKind::MapNetwork),
+            "controlpanel" | "control-panel" | "control" => Some(PanelKind::ControlPanel),
             _ => None,
         }
     }
@@ -53,6 +82,10 @@ impl PanelKind {
             PanelKind::Settings => "settings",
             PanelKind::Conflict => "conflict",
             PanelKind::Progress => "progress",
+            PanelKind::RecycleBin => "recyclebin",
+            PanelKind::Home => "home",
+            PanelKind::MapNetwork => "mapnetwork",
+            PanelKind::ControlPanel => "controlpanel",
         }
     }
 }
@@ -309,6 +342,10 @@ pub struct Ui3 {
     pub jobs: JobsInfo,
     pub versions: VersionsInfo,
     pub update: UpdateInfo,
+    /// Recycle Bin panel: entries read from the user's Recycle Bin folders.
+    pub bin_entries: Vec<BinEntry>,
+    /// Home panel rows: (label, detail, folder path).
+    pub home_rows: Vec<(String, String, String)>,
     /// Last reply line that changed panel state (for tests and logging).
     pub last_reply: String,
 }
@@ -1302,6 +1339,132 @@ impl Ui3 {
                     footer: "Pause stops at the next file · Cancel stops after the current file · the window stays open".into(),
                 })
             }
+            PanelKind::RecycleBin => {
+                let total: u64 = self.bin_entries.iter().map(|e| e.size).sum();
+                let mut rows: Vec<PanelRow> = Vec::new();
+                if self.bin_entries.is_empty() {
+                    rows.push(PanelRow { label: "The Recycle Bin is empty.".into(), detail: String::new(), selected: false, header: true });
+                }
+                for (i, e) in self.bin_entries.iter().enumerate() {
+                    let deleted = if e.deleted > 0 {
+                        (e.deleted / 10_000_000).saturating_sub(11_644_473_600)
+                    } else {
+                        0
+                    };
+                    rows.push(PanelRow {
+                        label: e.name.clone(),
+                        detail: format!(
+                            "{} \u{00B7} {} \u{00B7} {}{}",
+                            e.original,
+                            size_text(e.size),
+                            fmt_time(deleted),
+                            if e.is_dir { " \u{00B7} folder" } else { "" }
+                        ),
+                        selected: i == p.sel,
+                        header: false,
+                    });
+                }
+                Some(PanelView {
+                    progress: None,
+                    kind: PanelKind::RecycleBin,
+                    title: "Recycle Bin".into(),
+                    subtitle: format!("{} item(s) \u{00B7} {}", self.bin_entries.len(), size_text(total)),
+                    rows,
+                    buttons: vec![
+                        PanelButton { label: "Restore".into(), primary: true },
+                        PanelButton { label: "Delete forever".into(), primary: false },
+                        PanelButton { label: "Empty Recycle Bin".into(), primary: false },
+                        PanelButton { label: "Refresh".into(), primary: false },
+                        PanelButton { label: "Close".into(), primary: false },
+                    ],
+                    inputs: Vec::new(),
+                    message: if p.message.is_empty() { None } else { Some(p.message.clone()) },
+                    footer: "Restore puts the item back in its original folder \u{00B7} Delete forever and Empty ask a second time \u{00B7} Esc: close".into(),
+                })
+            }
+            PanelKind::Home => {
+                let mut rows: Vec<PanelRow> = self
+                    .home_rows
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (label, detail, _))| PanelRow { label: label.clone(), detail: detail.clone(), selected: i == p.sel, header: false })
+                    .collect();
+                if rows.is_empty() {
+                    rows.push(PanelRow { label: "No recent folders yet. Open or pin a folder first.".into(), detail: String::new(), selected: false, header: true });
+                }
+                Some(PanelView {
+                    progress: None,
+                    kind: PanelKind::Home,
+                    title: "Home".into(),
+                    subtitle: "Quick Access pins and recent folders".into(),
+                    rows,
+                    buttons: vec![
+                        PanelButton { label: "Open".into(), primary: true },
+                        PanelButton { label: "Refresh".into(), primary: false },
+                        PanelButton { label: "Close".into(), primary: false },
+                    ],
+                    inputs: Vec::new(),
+                    message: if p.message.is_empty() { None } else { Some(p.message.clone()) },
+                    footer: "Up/Down: select \u{00B7} Enter: open the selected folder \u{00B7} Esc: close".into(),
+                })
+            }
+            PanelKind::MapNetwork => {
+                let labels = ["Drive letter", "Share path", "User name (optional)", "Password (optional)"];
+                let inputs: Vec<PanelInput> = labels
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| PanelInput {
+                        label: l.to_string(),
+                        text: p.inputs.get(i).map(|e| e.text().to_string()).unwrap_or_default(),
+                        focused: p.focus_row == Some(i),
+                    })
+                    .collect();
+                Some(PanelView {
+                    progress: None,
+                    kind: PanelKind::MapNetwork,
+                    title: "Map network drive".into(),
+                    subtitle: "Connect a shared folder with your Windows credentials".into(),
+                    rows: Vec::new(),
+                    buttons: vec![
+                        PanelButton { label: "Connect".into(), primary: true },
+                        PanelButton { label: "Disconnect".into(), primary: false },
+                        PanelButton { label: "Close".into(), primary: false },
+                    ],
+                    inputs,
+                    message: if p.message.is_empty() {
+                        Some("Drive: Z: \u{00B7} Share: \\\\server\\share \u{00B7} Add a user name and password when the server asks for them. The password is kept in memory only.".into())
+                    } else {
+                        Some(p.message.clone())
+                    },
+                    footer: "Tab: next field \u{00B7} Enter: next field / Connect on the last field \u{00B7} Esc: close".into(),
+                })
+            }
+            PanelKind::ControlPanel => {
+                let rows: Vec<PanelRow> = CONTROL_ITEMS
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (label, file, params))| PanelRow {
+                        label: (*label).to_string(),
+                        detail: if params.is_empty() { (*file).to_string() } else { format!("{file} {params}") },
+                        selected: i == p.sel,
+                        header: false,
+                    })
+                    .collect();
+                Some(PanelView {
+                    progress: None,
+                    kind: PanelKind::ControlPanel,
+                    title: "Control Panel".into(),
+                    subtitle: "Open a Windows Control Panel page from CoreDir".into(),
+                    rows,
+                    buttons: vec![
+                        PanelButton { label: "Open".into(), primary: true },
+                        PanelButton { label: "Close".into(), primary: false },
+                    ],
+                    inputs: Vec::new(),
+                    message: if p.message.is_empty() { None } else { Some(p.message.clone()) },
+                    footer: "Up/Down: select \u{00B7} Enter: open the selected page \u{00B7} Esc: close".into(),
+                })
+            }
             PanelKind::Updates => {
                 let u = &self.update;
                 let mut rows: Vec<PanelRow> = vec![
@@ -1362,7 +1525,18 @@ impl Ui3 {
         let view = self.build_view();
         let rows: Vec<String> = view.as_ref().map(|v| v.rows.iter().map(|r| r.label.clone()).collect()).unwrap_or_default();
         let buttons: Vec<String> = view.as_ref().map(|v| v.buttons.iter().map(|b| b.label.clone()).collect()).unwrap_or_default();
-        let fields: Vec<String> = p.inputs.iter().map(|e| e.text().to_string()).collect();
+        let fields: Vec<String> = p
+            .inputs
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                if p.kind == PanelKind::MapNetwork && i == 3 {
+                    if e.text().is_empty() { String::new() } else { "********".to_string() }
+                } else {
+                    e.text().to_string()
+                }
+            })
+            .collect();
         json!({
             "kind": p.kind.name(),
             "selected": p.sel,
