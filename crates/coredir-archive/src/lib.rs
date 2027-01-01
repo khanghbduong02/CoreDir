@@ -321,13 +321,10 @@ fn zip_raw_entries(archive: &str, limit: usize) -> Option<(Vec<RawEntry>, usize,
         let made_by = zip_u16(h, 4);
         let flags = zip_u16(h, 8);
         let mut size = zip_u32(h, 24) as u64;
-        let mut packed = zip_u32(h, 20) as u64;
         let nlen = zip_u16(h, 28) as usize;
         let xlen = zip_u16(h, 30) as usize;
         let clen = zip_u16(h, 32) as usize;
-        let start_disk = zip_u16(h, 34);
         let external = zip_u32(h, 38);
-        let mut offset = zip_u32(h, 42) as u64;
         let rec = 46 + nlen + xlen + clen;
         if i + rec > cd.len() {
             return None;
@@ -341,14 +338,10 @@ fn zip_raw_entries(archive: &str, limit: usize) -> Option<(Vec<RawEntry>, usize,
             let (id, n) = (zip_u16(extra, x), zip_u16(extra, x + 2) as usize);
             let d = &extra[x + 4..(x + 4 + n).min(extra.len())];
             match id {
-                // ZIP64: the fields that overflowed, in this order.
+                // ZIP64: the uncompressed size is the first field when 32 bits overflow.
                 0x0001 => {
-                    let mut k = 0;
-                    for v in [&mut size, &mut packed, &mut offset] {
-                        if *v == 0xFFFF_FFFF && k + 8 <= d.len() {
-                            *v = zip_u64(d, k);
-                            k += 8;
-                        }
+                    if size == 0xFFFF_FFFF && d.len() >= 8 {
+                        size = zip_u64(d, 0);
                     }
                 }
                 // NTFS times: reserved, tag 1 = mtime, atime, ctime (FILETIME).
@@ -372,7 +365,6 @@ fn zip_raw_entries(archive: &str, limit: usize) -> Option<(Vec<RawEntry>, usize,
             }
             x += 4 + n;
         }
-        let _ = (start_disk, packed, offset);
         let utf8 = flags & 0x800 != 0;
         let name = match unicode_name {
             Some(n) => n,
@@ -807,6 +799,7 @@ fn extract_zip_fast(
     let count = za.len();
     let mut dirs: Vec<PathBuf> = Vec::new();
     let mut files: Vec<ZipFastFile> = Vec::new();
+    let mut seen_files: HashSet<String> = HashSet::new();
     let mut files_total = 0u64;
     let mut bytes_total = 0u64;
     for i in 0..count {
@@ -841,6 +834,12 @@ fn extract_zip_fast(
             continue;
         }
         let rel = safe_rel_path(&name)?;
+        let key = rel.to_string_lossy().replace('/', "\\").to_lowercase();
+        if !seen_files.insert(key) {
+            // Duplicate or case-colliding file names share one destination; the
+            // sequential rarchive path writes them in entry order (last wins).
+            return Ok(None);
+        }
         let final_path = dest.join(rel);
         let temp_path = tmp_path_for(&final_path);
         files_total += 1;
@@ -1581,6 +1580,26 @@ mod tests {
         assert_eq!(folder.entries.len(), 100);
         assert_eq!(folder.entries[0].name, "file-04200.txt");
         assert!(root.warning.is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn duplicate_and_case_colliding_zip_entries_fall_back_and_extract_last_wins() {
+        let d = temp_dir("zipdup");
+        let zip = d.join("dup.zip");
+        make_zip(&zip, &[("dup.txt", b"first"), ("DUP.txt", b"second")]);
+        let zs = zip.to_string_lossy().to_string();
+        let dest = d.join("out");
+        let cancel = AtomicBool::new(false);
+        let mut prog = |_: &ExtractProgress| {};
+        let rep = extract_all(&zs, &dest, None, &cancel, &mut prog).unwrap();
+        assert_eq!(rep.files, 2);
+        let entries: Vec<String> = std::fs::read_dir(&dest)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(entries.len(), 1, "one destination file expected on Windows: {entries:?}");
+        assert_eq!(std::fs::read(dest.join("dup.txt")).unwrap(), b"second");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

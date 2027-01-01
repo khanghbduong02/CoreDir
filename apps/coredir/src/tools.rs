@@ -610,7 +610,9 @@ fn collect_zip_sources(folder: &Path, sources: &[String], ctl: Option<&OpControl
         }
         let entry = zip_prefix(name);
         collect_zip_items(&src, &entry, &mut items, ctl)?;
-        if items.len() > ZIP_FAST_MAX_ENTRIES || items.iter().any(|it| it.size > ZIP_FAST_MAX_FILE) {
+        // Too many entries, a large file or a name longer than the 16-bit ZIP
+        // name field: the streaming zip-crate writer takes over.
+        if items.len() > ZIP_FAST_MAX_ENTRIES || items.iter().any(|it| it.size > ZIP_FAST_MAX_FILE || it.name.len() > 0xFFFF) {
             return Ok(None);
         }
     }

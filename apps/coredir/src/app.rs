@@ -6400,7 +6400,6 @@ impl App {
             7 => {
                 let mut wait = false;
                 self.open_panel(PanelKind::Properties, &mut wait);
-                let _ = wait;
             }
             8 => {
                 let _ = self.new_folder(pi);
@@ -7175,17 +7174,6 @@ impl App {
             };
             self.drop_to(&dest, &sources, cut);
         }
-    }
-
-    fn show_properties(&mut self) {
-        if self.block_in_archive(self.focused, "Properties") {
-            return;
-        }
-        let target = self.menu_target();
-        if target.is_empty() {
-            return;
-        }
-        self.open_windows_properties(&target);
     }
 
     /// Open the Windows system Properties dialog for `target`.
@@ -9940,14 +9928,18 @@ impl App {
                 self.ui3.panel = Some(Panel::new(PanelKind::ControlPanel));
             }
             PanelKind::Properties => {
-                let target = self.menu_target();
                 let mut panel = Panel::new(PanelKind::Properties);
-                if target.is_empty() {
-                    panel.message = "Select a file or folder to see its properties.".into();
+                if self.block_in_archive(self.focused, "Properties") {
+                    panel.message = "Properties are not available inside an archive.".into();
                 } else {
-                    panel.prop_path = target.clone();
-                    panel.prop_rows = properties_rows(&target);
-                    panel.message = "Read-only view. Use Windows Properties for the full system dialog.".into();
+                    let target = self.menu_target();
+                    if target.is_empty() {
+                        panel.message = "Select a file or folder to see its properties.".into();
+                    } else {
+                        panel.prop_path = target.clone();
+                        panel.prop_rows = properties_rows(&target);
+                        panel.message = "Read-only view. Use Windows Properties for the full system dialog.".into();
+                    }
                 }
                 self.ui3.panel = Some(panel);
             }
