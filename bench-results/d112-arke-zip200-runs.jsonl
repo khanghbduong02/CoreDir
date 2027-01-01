@@ -1,0 +1,10 @@
+{"run":1,"files_in_folder":201,"zips":["zip200-arke.zip"],"ok":true,"zip_bytes":12478043,"scenario":"compress200-arke","ms":905.2}
+{"run":2,"files_in_folder":201,"zips":["zip200-arke.zip"],"ok":true,"zip_bytes":12478043,"scenario":"compress200-arke","ms":893.2}
+{"run":3,"files_in_folder":201,"zips":["zip200-arke.zip"],"ok":true,"zip_bytes":12478043,"scenario":"compress200-arke","ms":920.2}
+{"run":4,"files_in_folder":201,"zips":["zip200-arke.zip"],"ok":true,"zip_bytes":12478043,"scenario":"compress200-arke","ms":937.1}
+{"run":5,"files_in_folder":201,"zips":["zip200-arke.zip"],"ok":true,"zip_bytes":12478043,"scenario":"compress200-arke","ms":921.4}
+{"run":1,"files":200,"ok":true,"scenario":"extract200-arke","bytes":18440560,"ms":142.5}
+{"run":2,"files":200,"ok":true,"scenario":"extract200-arke","bytes":18440560,"ms":168.1}
+{"run":3,"files":200,"ok":true,"scenario":"extract200-arke","bytes":18440560,"ms":139.1}
+{"run":4,"files":200,"ok":true,"scenario":"extract200-arke","bytes":18440560,"ms":137.6}
+{"run":5,"files":200,"ok":true,"scenario":"extract200-arke","bytes":18440560,"ms":137.7}

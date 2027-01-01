@@ -1,0 +1,196 @@
+Arke 0.15.2 headless bench (this PC, 1 January 2027)
+
+== index-1.txt
+Arke 0.15.2 index benchmark
+  C:\  directory walk (search service not installed)
+  D:\  directory walk (search service not installed)
+  E:\  directory walk (search service not installed)
+  items      3,684,139
+  time       50.1 s
+  memory     peak 324 MB, after 141 MB (working set)
+  private    peak 344 MB, after 31 MB
+  index file 125 MB
+Settings › Search › Live updates installs the search service, which reads NTFS volumes from the master file table instead of walking them.
+
+== list-1.txt
+== arke bench list 0.15.2
+items: 100000
+list_enumerate_ms: 18.9
+list_sort_ms: 5.5
+list_total_ms: 24.3
+peak_working_set_bytes: 35520512
+service_enumerate_ms: 17.1
+service_sort_ms: 4.2
+service_total_ms: 21.5
+service_free_ms: 4.3
+
+== list-2.txt
+== arke bench list 0.15.2
+items: 100000
+list_enumerate_ms: 18.9
+list_sort_ms: 4.6
+list_total_ms: 23.5
+peak_working_set_bytes: 35520512
+service_enumerate_ms: 17.0
+service_sort_ms: 4.2
+service_total_ms: 21.4
+service_free_ms: 4.3
+
+== list-3.txt
+== arke bench list 0.15.2
+items: 100000
+list_enumerate_ms: 18.7
+list_sort_ms: 4.6
+list_total_ms: 23.3
+peak_working_set_bytes: 35512320
+service_enumerate_ms: 17.0
+service_sort_ms: 4.3
+service_total_ms: 21.4
+service_free_ms: 4.3
+
+== list-4.txt
+== arke bench list 0.15.2
+items: 100000
+list_enumerate_ms: 18.8
+list_sort_ms: 5.0
+list_total_ms: 23.9
+peak_working_set_bytes: 35438592
+service_enumerate_ms: 17.0
+service_sort_ms: 4.6
+service_total_ms: 21.8
+service_free_ms: 4.3
+
+== list-5.txt
+== arke bench list 0.15.2
+items: 100000
+list_enumerate_ms: 18.8
+list_sort_ms: 5.0
+list_total_ms: 23.8
+peak_working_set_bytes: 35672064
+service_enumerate_ms: 16.9
+service_sort_ms: 4.3
+service_total_ms: 21.3
+service_free_ms: 4.2
+
+== scroll-1.txt
+== arke bench 0.15.2
+path: D:\CoreDir\data\100k
+entries: 100000
+first_frame_ms: 165.3
+first_listing_ms: 189.3
+list_enumerate_ms: 18.3
+list_sort_ms: 6.1
+list_total_ms: 24.9
+first_frame_unix_ms: 1798796358973.6
+first_listing_unix_ms: 1798796358997.7
+media_loaded: 0
+mode: Scroll
+loading_frames: n=5 avg=4.81 p50=3.60 p95=9.18 p99=9.18 max=9.18
+scroll_frames: n=2500 avg=4.17 p50=4.17 p95=4.43 p99=4.59 max=6.12
+scroll_frames_over_33ms: 0
+rows_build_ms: n=7500 avg=0.07 p50=0.02 p95=0.17 p99=0.22 max=0.37
+
+== scroll-2.txt
+== arke bench 0.15.2
+path: D:\CoreDir\data\100k
+entries: 100000
+first_frame_ms: 161.7
+first_listing_ms: 186.2
+list_enumerate_ms: 19.0
+list_sort_ms: 5.4
+list_total_ms: 24.9
+first_frame_unix_ms: 1798796369677.6
+first_listing_unix_ms: 1798796369702.2
+media_loaded: 0
+mode: Scroll
+loading_frames: n=5 avg=4.90 p50=3.76 p95=8.37 p99=8.37 max=8.37
+scroll_frames: n=2500 avg=4.17 p50=4.17 p95=4.43 p99=4.62 max=6.26
+scroll_frames_over_33ms: 0
+rows_build_ms: n=7500 avg=0.07 p50=0.02 p95=0.17 p99=0.22 max=0.32
+
+== startup-1.txt
+== arke bench 0.15.2
+path: D:\CoreDir\data\100k
+entries: 100000
+first_frame_ms: 191.4
+first_listing_ms: 217.7
+list_enumerate_ms: 18.9
+list_sort_ms: 6.2
+list_total_ms: 25.5
+first_frame_unix_ms: 1798796352754.1
+first_listing_unix_ms: 1798796352780.4
+media_loaded: 0
+mode: Startup
+loading_frames: n=5 avg=5.27 p50=4.34 p95=8.11 p99=8.11 max=8.11
+
+== startup-2.txt
+== arke bench 0.15.2
+path: D:\CoreDir\data\100k
+entries: 100000
+first_frame_ms: 159.4
+first_listing_ms: 185.0
+list_enumerate_ms: 18.3
+list_sort_ms: 6.1
+list_total_ms: 25.0
+first_frame_unix_ms: 1798796353042.2
+first_listing_unix_ms: 1798796353067.8
+media_loaded: 0
+mode: Startup
+loading_frames: n=5 avg=5.10 p50=4.02 p95=9.87 p99=9.87 max=9.87
+
+== startup-3.txt
+== arke bench 0.15.2
+path: D:\CoreDir\data\100k
+entries: 100000
+first_frame_ms: 162.3
+first_listing_ms: 186.8
+list_enumerate_ms: 18.1
+list_sort_ms: 5.8
+list_total_ms: 24.4
+first_frame_unix_ms: 1798796353327.0
+first_listing_unix_ms: 1798796353351.4
+media_loaded: 0
+mode: Startup
+loading_frames: n=5 avg=4.90 p50=4.32 p95=9.16 p99=9.16 max=9.16
+
+== startup-4.txt
+== arke bench 0.15.2
+path: D:\CoreDir\data\100k
+entries: 100000
+first_frame_ms: 162.1
+first_listing_ms: 187.2
+list_enumerate_ms: 18.0
+list_sort_ms: 6.1
+list_total_ms: 24.5
+first_frame_unix_ms: 1798796353613.9
+first_listing_unix_ms: 1798796353638.9
+media_loaded: 0
+mode: Startup
+loading_frames: n=5 avg=5.01 p50=4.26 p95=7.99 p99=7.99 max=7.99
+
+== startup-5.txt
+== arke bench 0.15.2
+path: D:\CoreDir\data\100k
+entries: 100000
+first_frame_ms: 170.7
+first_listing_ms: 195.7
+list_enumerate_ms: 17.7
+list_sort_ms: 6.4
+list_total_ms: 24.7
+first_frame_unix_ms: 1798796353918.1
+first_listing_unix_ms: 1798796353943.1
+media_loaded: 0
+mode: Startup
+loading_frames: n=4 avg=6.25 p50=6.42 p95=9.43 p99=9.43 max=9.43
+
+== index-1 (stdout)
+Arke 0.15.2 index benchmark
+  C:\  directory walk (search service not installed)
+  D:\  directory walk (search service not installed)
+  E:\  directory walk (search service not installed)
+  items      3,684,139
+  time       50.1 s
+  memory     peak 324 MB, after 141 MB (working set)
+  private    peak 344 MB, after 31 MB
+  index file 125 MB
+Settings › Search › Live updates installs the search service, which reads NTFS volumes from the master file table instead of walking them.

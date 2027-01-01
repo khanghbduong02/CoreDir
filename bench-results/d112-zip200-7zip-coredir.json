@@ -1,0 +1,347 @@
+{
+  "note": "D-112 200-file ZIP comparison on this PC: fresh 7-Zip 26.02 runs (process wall time), CoreDir 0.4.0 helper runs (op_ms / reply ms), Arke 0.15.2 UI runs (key press to op_center done log line). Dataset: 200 files, 18,440,560 B (fixtures/zip200-src).",
+  "dataset": {
+    "dir": "D:\\CoreDir\\target\\arke-bench\\fixtures\\zip200-src",
+    "files": 200,
+    "bytes": 18440560
+  },
+  "sevenZip": {
+    "dataset": {
+      "dir": "D:\\CoreDir\\target\\arke-bench\\fixtures\\zip200-src",
+      "files": 200,
+      "bytes": 18440560
+    },
+    "mx1": [
+      {
+        "run": 1,
+        "ms": 87.7,
+        "ok": true,
+        "bytes": 12585881
+      },
+      {
+        "run": 2,
+        "ms": 73.3,
+        "ok": true,
+        "bytes": 12585881
+      },
+      {
+        "run": 3,
+        "ms": 72.9,
+        "ok": true,
+        "bytes": 12585881
+      },
+      {
+        "run": 4,
+        "ms": 72.8,
+        "ok": true,
+        "bytes": 12585881
+      },
+      {
+        "run": 5,
+        "ms": 73.4,
+        "ok": true,
+        "bytes": 12585881
+      }
+    ],
+    "mx5": [
+      {
+        "run": 1,
+        "ms": 98.9,
+        "ok": true,
+        "bytes": 12349838
+      },
+      {
+        "run": 2,
+        "ms": 98.5,
+        "ok": true,
+        "bytes": 12349838
+      },
+      {
+        "run": 3,
+        "ms": 99.9,
+        "ok": true,
+        "bytes": 12349838
+      },
+      {
+        "run": 4,
+        "ms": 96.7,
+        "ok": true,
+        "bytes": 12349838
+      },
+      {
+        "run": 5,
+        "ms": 97.1,
+        "ok": true,
+        "bytes": 12349838
+      }
+    ],
+    "extract": [
+      {
+        "run": 1,
+        "ms": 116.4,
+        "ok": true,
+        "files": 200,
+        "bytes": 18440560
+      },
+      {
+        "run": 2,
+        "ms": 109.2,
+        "ok": true,
+        "files": 200,
+        "bytes": 18440560
+      },
+      {
+        "run": 3,
+        "ms": 112,
+        "ok": true,
+        "files": 200,
+        "bytes": 18440560
+      },
+      {
+        "run": 4,
+        "ms": 111.6,
+        "ok": true,
+        "files": 200,
+        "bytes": 18440560
+      },
+      {
+        "run": 5,
+        "ms": 120.8,
+        "ok": true,
+        "files": 200,
+        "bytes": 18440560
+      }
+    ],
+    "mx1zip": {
+      "path": "D:\\CoreDir\\target\\arke-bench\\zips\\zip200-7z-mx1.zip",
+      "bytes": 12585881
+    }
+  },
+  "coreDir": {
+    "compress": [
+      {
+        "scenario": "compress200",
+        "run": 1,
+        "open_ok": true,
+        "op_ms": 151.61,
+        "wall_ms": 155.9035,
+        "op_ok": true,
+        "notice": "Created zip200-coredir.zip (200 files).",
+        "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+        "zip_bytes": 14055176,
+        "ok": true
+      },
+      {
+        "scenario": "compress200",
+        "run": 2,
+        "open_ok": true,
+        "op_ms": 148.25,
+        "wall_ms": 152.075,
+        "op_ok": true,
+        "notice": "Created zip200-coredir.zip (200 files).",
+        "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+        "zip_bytes": 14055176,
+        "ok": true
+      },
+      {
+        "scenario": "compress200",
+        "run": 3,
+        "open_ok": true,
+        "op_ms": 155.69,
+        "wall_ms": 159.9655,
+        "op_ok": true,
+        "notice": "Created zip200-coredir.zip (200 files).",
+        "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+        "zip_bytes": 14055176,
+        "ok": true
+      },
+      {
+        "scenario": "compress200",
+        "run": 4,
+        "open_ok": true,
+        "op_ms": 156.16,
+        "wall_ms": 159.752,
+        "op_ok": true,
+        "notice": "Created zip200-coredir.zip (200 files).",
+        "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+        "zip_bytes": 14055176,
+        "ok": true
+      },
+      {
+        "scenario": "compress200",
+        "run": 5,
+        "open_ok": true,
+        "op_ms": 150.67,
+        "wall_ms": 154.2375,
+        "op_ok": true,
+        "notice": "Created zip200-coredir.zip (200 files).",
+        "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+        "zip_bytes": 14055176,
+        "ok": true
+      }
+    ],
+    "extract": [
+      {
+        "scenario": "extract200",
+        "run": 1,
+        "open_ok": true,
+        "ms": 188.16,
+        "wall_ms": 188.3596,
+        "reply_ok": true,
+        "files": 200,
+        "bytes": 18440560,
+        "canceled": null,
+        "ok": true
+      },
+      {
+        "scenario": "extract200",
+        "run": 2,
+        "open_ok": true,
+        "ms": 180.63,
+        "wall_ms": 180.8159,
+        "reply_ok": true,
+        "files": 200,
+        "bytes": 18440560,
+        "canceled": null,
+        "ok": true
+      },
+      {
+        "scenario": "extract200",
+        "run": 3,
+        "open_ok": true,
+        "ms": 167.99,
+        "wall_ms": 168.1542,
+        "reply_ok": true,
+        "files": 200,
+        "bytes": 18440560,
+        "canceled": null,
+        "ok": true
+      },
+      {
+        "scenario": "extract200",
+        "run": 4,
+        "open_ok": true,
+        "ms": 170.84,
+        "wall_ms": 171.0147,
+        "reply_ok": true,
+        "files": 200,
+        "bytes": 18440560,
+        "canceled": null,
+        "ok": true
+      },
+      {
+        "scenario": "extract200",
+        "run": 5,
+        "open_ok": true,
+        "ms": 176.63,
+        "wall_ms": 176.8735,
+        "reply_ok": true,
+        "files": 200,
+        "bytes": 18440560,
+        "canceled": null,
+        "ok": true
+      }
+    ]
+  },
+  "arke": {
+    "compress": [
+      {
+        "run": 1,
+        "files_in_folder": 201,
+        "zips": [
+          "zip200-arke.zip"
+        ],
+        "ok": true,
+        "zip_bytes": 12478043,
+        "scenario": "compress200-arke",
+        "ms": 905.2
+      },
+      {
+        "run": 2,
+        "files_in_folder": 201,
+        "zips": [
+          "zip200-arke.zip"
+        ],
+        "ok": true,
+        "zip_bytes": 12478043,
+        "scenario": "compress200-arke",
+        "ms": 893.2
+      },
+      {
+        "run": 3,
+        "files_in_folder": 201,
+        "zips": [
+          "zip200-arke.zip"
+        ],
+        "ok": true,
+        "zip_bytes": 12478043,
+        "scenario": "compress200-arke",
+        "ms": 920.2
+      },
+      {
+        "run": 4,
+        "files_in_folder": 201,
+        "zips": [
+          "zip200-arke.zip"
+        ],
+        "ok": true,
+        "zip_bytes": 12478043,
+        "scenario": "compress200-arke",
+        "ms": 937.1
+      },
+      {
+        "run": 5,
+        "files_in_folder": 201,
+        "zips": [
+          "zip200-arke.zip"
+        ],
+        "ok": true,
+        "zip_bytes": 12478043,
+        "scenario": "compress200-arke",
+        "ms": 921.4
+      }
+    ],
+    "extract": [
+      {
+        "run": 1,
+        "files": 200,
+        "ok": true,
+        "scenario": "extract200-arke",
+        "bytes": 18440560,
+        "ms": 142.5
+      },
+      {
+        "run": 2,
+        "files": 200,
+        "ok": true,
+        "scenario": "extract200-arke",
+        "bytes": 18440560,
+        "ms": 168.1
+      },
+      {
+        "run": 3,
+        "files": 200,
+        "ok": true,
+        "scenario": "extract200-arke",
+        "bytes": 18440560,
+        "ms": 139.1
+      },
+      {
+        "run": 4,
+        "files": 200,
+        "ok": true,
+        "scenario": "extract200-arke",
+        "bytes": 18440560,
+        "ms": 137.6
+      },
+      {
+        "run": 5,
+        "files": 200,
+        "ok": true,
+        "scenario": "extract200-arke",
+        "bytes": 18440560,
+        "ms": 137.7
+      }
+    ]
+  }
+}

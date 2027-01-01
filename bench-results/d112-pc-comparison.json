@@ -1,0 +1,5883 @@
+{
+  "record": "D-112",
+  "date": "2027-01-01",
+  "title": "Same-PC comparison: CoreDir 0.4.0 vs Arke 0.15.2 vs File Explorer, rustyfiles 1.3.4, 7-Zip 26.02",
+  "testPc": "ABS Gaming PC, Intel Core i9-14900KF (24 cores / 32 threads, 3.2 GHz), 32 GB RAM (2 x 16 GB Team DDR5-6400), NVIDIA GeForce RTX 5070 Ti, Patriot P400L 2000 GB NVMe SSD + 2 x Micron 5400 480 GB SATA SSD (C: 898.9 GB, D: 1100.3 GB, E: 960.2 GB), Windows 11 Home 26H2 build 26300.10251 x64, 125% display scaling, Defender real-time protection ON",
+  "method": {
+    "coreDir": "CoreDir 0.4.0 release build; fresh re-run of the workspace bench suite (phases 1a-1f, 2a-2d, 3a-3d), medians of 5 runs; numbers from op_ms/internal bench metrics. Folder recycle and 200-file ZIP measured through coredir.exe --stdio helper commands.",
+    "arke": "Arke 0.15.2 x64 portable (SHA-256 76e37c4e9deba407470cc51fe8dad23609e622340f9c1f2379cfb150fdb2aa03), fresh throwaway profile; UI automation (synthetic keys), time from key press to the op_center \"done in\" log line, polled at about 30-40 ms. Copy-large uses the visible (non-hidden) 4.3 GiB file; Arke hides hidden+system files unless show_hidden is on.",
+    "sevenZip": "7-Zip 26.02 (C:/Program Files/7-Zip/7z.exe), process wall time, 5 runs.",
+    "explorer": "Saved same-PC baseline CSVs (UI automation or Shell.Application COM as noted in the CSV); not re-run today.",
+    "rustyfiles": "Saved same-PC baseline CSV from 25 December 2026 (UI automation); rustyfiles is not installed now."
+  },
+  "coreDir": {
+    "archive-checks": {
+      "metrics": {
+        "checks_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "archive-corrupt": {
+      "metrics": {
+        "corrupt_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 5.96,
+          "min": 4.38,
+          "max": 10.49,
+          "runs": [
+            10.49,
+            6.61,
+            4.56,
+            4.38,
+            5.96
+          ]
+        },
+        "corrupt_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "archive-extract": {
+      "metrics": {
+        "extract_bytes": {
+          "unit": "bytes",
+          "n": 5,
+          "median": 1073741824,
+          "min": 1073741824,
+          "max": 1073741824,
+          "runs": [
+            1073741824,
+            1073741824,
+            1073741824,
+            1073741824,
+            1073741824
+          ]
+        },
+        "extract_files": {
+          "unit": "files",
+          "n": 5,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "runs": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ]
+        },
+        "extract_mb_s": {
+          "unit": "MB/s",
+          "n": 5,
+          "median": 2280.3697,
+          "min": 2051.5286,
+          "max": 2918.4598,
+          "runs": [
+            2428.0362,
+            2190.1869,
+            2051.5286,
+            2918.4598,
+            2280.3697
+          ]
+        },
+        "extract_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 449.05,
+          "min": 350.87,
+          "max": 499.14,
+          "runs": [
+            421.74,
+            467.54,
+            499.14,
+            350.87,
+            449.05
+          ]
+        },
+        "extract_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "archive-open": {
+      "metrics": {
+        "open_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 8.44,
+          "min": 7.95,
+          "max": 19.67,
+          "runs": [
+            19.67,
+            8.4,
+            10.75,
+            7.95,
+            8.44
+          ]
+        },
+        "open_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "open_warm_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 12.35,
+          "min": 9.28,
+          "max": 13.38,
+          "runs": [
+            12.75,
+            12.35,
+            13.38,
+            9.28,
+            11.39
+          ]
+        },
+        "private_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 14.8047,
+          "min": 14.6836,
+          "max": 14.8789,
+          "runs": [
+            14.8789,
+            14.8125,
+            14.7344,
+            14.8047,
+            14.6836
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 101,
+          "min": 101,
+          "max": 101,
+          "runs": [
+            101,
+            101,
+            101,
+            101,
+            101
+          ]
+        }
+      }
+    },
+    "content-search": {
+      "metrics": {
+        "docs": {
+          "unit": "docs",
+          "n": 5,
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "runs": [
+            100000,
+            100000,
+            100000,
+            100000,
+            100000
+          ]
+        },
+        "helper_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 0.7891,
+          "min": 0.7461,
+          "max": 0.8867,
+          "runs": [
+            0.7461,
+            0.7969,
+            0.7891,
+            0.7813,
+            0.8867
+          ]
+        },
+        "idle_close_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 2000,
+          "min": 2000,
+          "max": 2000,
+          "runs": [
+            2000,
+            2000,
+            2000,
+            2000,
+            2000
+          ]
+        },
+        "idle_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "index_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 6.1845,
+          "min": 6.1845,
+          "max": 6.1845,
+          "runs": [
+            6.1845,
+            6.1845,
+            6.1845,
+            6.1845,
+            6.1845
+          ]
+        },
+        "index_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 18511.8139,
+          "min": 18459.8794,
+          "max": 338700.0263,
+          "runs": [
+            338700.0263,
+            18511.8139,
+            18459.8794,
+            18467.7707,
+            18586.3361
+          ]
+        },
+        "index_ratio": {
+          "unit": "ratio",
+          "n": 5,
+          "median": 0.0724,
+          "min": 0.0724,
+          "max": 0.0724,
+          "runs": [
+            0.0724,
+            0.0724,
+            0.0724,
+            0.0724,
+            0.0724
+          ]
+        },
+        "phrase_fresh_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 14.6924,
+          "min": 13.615,
+          "max": 15.0022,
+          "runs": [
+            14.1592,
+            15.0022,
+            14.6924,
+            13.615,
+            14.8588
+          ]
+        },
+        "phrase_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 14.7564,
+          "min": 13.7325,
+          "max": 16.5007,
+          "runs": [
+            13.7325,
+            14.5095,
+            16.5007,
+            14.9608,
+            14.7564
+          ]
+        },
+        "search_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 7.0672,
+          "min": 6.6923,
+          "max": 7.7089,
+          "runs": [
+            7.0672,
+            7.0659,
+            7.087,
+            6.6923,
+            7.7089
+          ]
+        },
+        "search_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "text_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 85.3647,
+          "min": 85.3647,
+          "max": 85.3647,
+          "runs": [
+            85.3647,
+            85.3647,
+            85.3647,
+            85.3647,
+            85.3647
+          ]
+        },
+        "update_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 607.6165,
+          "min": 607.3616,
+          "max": 608.2352,
+          "runs": [
+            607.3616,
+            607.4084,
+            608.2352,
+            607.86,
+            607.6165
+          ]
+        }
+      }
+    },
+    "copy-10k": {
+      "metrics": {
+        "attrs_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "bytes_ok": {
+          "unit": "bytes",
+          "n": 5,
+          "median": 40960000,
+          "min": 40960000,
+          "max": 40960000,
+          "runs": [
+            40960000,
+            40960000,
+            40960000,
+            40960000,
+            40960000
+          ]
+        },
+        "copy_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1829.07,
+          "min": 1616.62,
+          "max": 1932.68,
+          "runs": [
+            1932.68,
+            1869.58,
+            1829.07,
+            1616.62,
+            1686.49
+          ]
+        },
+        "disk_bytes": {
+          "unit": "bytes",
+          "n": 5,
+          "median": 40960000,
+          "min": 40960000,
+          "max": 40960000,
+          "runs": [
+            40960000,
+            40960000,
+            40960000,
+            40960000,
+            40960000
+          ]
+        },
+        "disk_files": {
+          "unit": "files",
+          "n": 5,
+          "median": 10000,
+          "min": 10000,
+          "max": 10000,
+          "runs": [
+            10000,
+            10000,
+            10000,
+            10000,
+            10000
+          ]
+        },
+        "failed": {
+          "unit": "files",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "files_ok": {
+          "unit": "files",
+          "n": 5,
+          "median": 10000,
+          "min": 10000,
+          "max": 10000,
+          "runs": [
+            10000,
+            10000,
+            10000,
+            10000,
+            10000
+          ]
+        },
+        "meta_files": {
+          "unit": "files",
+          "n": 5,
+          "median": 10000,
+          "min": 10000,
+          "max": 10000,
+          "runs": [
+            10000,
+            10000,
+            10000,
+            10000,
+            10000
+          ]
+        },
+        "ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "skipped": {
+          "unit": "files",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "times_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "wall_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1853.2806,
+          "min": 1633.0063,
+          "max": 1951.4426,
+          "runs": [
+            1951.4426,
+            1890.9536,
+            1853.2806,
+            1633.0063,
+            1703.3868
+          ]
+        }
+      }
+    },
+    "copy-large": {
+      "metrics": {
+        "attrs_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "bytes_ok": {
+          "unit": "bytes",
+          "n": 5,
+          "median": 4617089024,
+          "min": 4617089024,
+          "max": 4617089024,
+          "runs": [
+            4617089024,
+            4617089024,
+            4617089024,
+            4617089024,
+            4617089024
+          ]
+        },
+        "content_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "copy_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1052.74,
+          "min": 1002.29,
+          "max": 4370,
+          "runs": [
+            2896.48,
+            1052.74,
+            4370,
+            1036.3,
+            1002.29
+          ]
+        },
+        "dest_files": {
+          "unit": "files",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "failed": {
+          "unit": "files",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "meta_files": {
+          "unit": "files",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "size_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "times_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "wall_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1064.6022,
+          "min": 1011.8291,
+          "max": 4381.4478,
+          "runs": [
+            2905.8957,
+            1064.6022,
+            4381.4478,
+            1047.524,
+            1011.8291
+          ]
+        }
+      }
+    },
+    "delete-20k": {
+      "metrics": {
+        "delete_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 9175.25,
+          "min": 8925.02,
+          "max": 10059.86,
+          "runs": [
+            9497.12,
+            9175.25,
+            10059.86,
+            9087.42,
+            8925.02
+          ]
+        },
+        "delete_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "failed": {
+          "unit": "files",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "files_back": {
+          "unit": "files",
+          "n": 5,
+          "median": 20000,
+          "min": 20000,
+          "max": 20000,
+          "runs": [
+            20000,
+            20000,
+            20000,
+            20000,
+            20000
+          ]
+        },
+        "files_deleted": {
+          "unit": "files",
+          "n": 5,
+          "median": 20000,
+          "min": 20000,
+          "max": 20000,
+          "runs": [
+            20000,
+            20000,
+            20000,
+            20000,
+            20000
+          ]
+        },
+        "files_restored": {
+          "unit": "files",
+          "n": 5,
+          "median": 20000,
+          "min": 20000,
+          "max": 20000,
+          "runs": [
+            20000,
+            20000,
+            20000,
+            20000,
+            20000
+          ]
+        },
+        "redoable": {
+          "unit": "ops",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "status_undoable": {
+          "unit": "ops",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "undo_failed": {
+          "unit": "files",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "undo_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 5574.08,
+          "min": 5269.87,
+          "max": 6244.44,
+          "runs": [
+            5602.01,
+            5574.08,
+            6244.44,
+            5315.91,
+            5269.87
+          ]
+        },
+        "undo_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "undoable": {
+          "unit": "ops",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "undoable_after_delete": {
+          "unit": "ops",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "wall_delete_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 9217.2865,
+          "min": 8971.8198,
+          "max": 10102.7175,
+          "runs": [
+            9554.7265,
+            9217.2865,
+            10102.7175,
+            9129.7924,
+            8971.8198
+          ]
+        },
+        "wall_undo_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 5595.0939,
+          "min": 5292.2203,
+          "max": 6265.887,
+          "runs": [
+            5623.218,
+            5595.0939,
+            6265.887,
+            5337.0965,
+            5292.2203
+          ]
+        }
+      }
+    },
+    "empty-window": {
+      "metrics": {
+        "private_commit_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 66.543,
+          "min": 65.8906,
+          "max": 67.1758,
+          "runs": [
+            66.5938,
+            66.418,
+            65.8906,
+            67.1758,
+            66.543
+          ]
+        },
+        "private_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 12.8047,
+          "min": 12.6641,
+          "max": 12.8789,
+          "runs": [
+            12.8047,
+            12.8789,
+            12.8242,
+            12.6641,
+            12.7969
+          ]
+        },
+        "renderer_d2d": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "tabs_open": {
+          "unit": "tabs",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "visible_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "working_set_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 47.6172,
+          "min": 47.4805,
+          "max": 47.6953,
+          "runs": [
+            47.6172,
+            47.6953,
+            47.6406,
+            47.4805,
+            47.6133
+          ]
+        }
+      }
+    },
+    "helper-idle": {
+      "metrics": {
+        "helper_exit": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "helper_exit_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 2528.5101,
+          "min": 2527.7697,
+          "max": 2530.9494,
+          "runs": [
+            2530.9494,
+            2528.3466,
+            2527.7697,
+            2528.5101,
+            2528.982
+          ]
+        },
+        "helper_idle_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 2500,
+          "min": 2500,
+          "max": 2500,
+          "runs": [
+            2500,
+            2500,
+            2500,
+            2500,
+            2500
+          ]
+        },
+        "helper_left": {
+          "unit": "procs",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "helper_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 1.0313,
+          "min": 1.0313,
+          "max": 1.0508,
+          "runs": [
+            1.0391,
+            1.0313,
+            1.0313,
+            1.0508,
+            1.0313
+          ]
+        }
+      }
+    },
+    "icon-cache": {
+      "metrics": {
+        "icon_cache_cap_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "runs": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ]
+        },
+        "icon_cache_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 0.0063,
+          "min": 0.0063,
+          "max": 0.0063,
+          "runs": [
+            0.0063,
+            0.0063,
+            0.0063,
+            0.0063,
+            0.0063
+          ]
+        },
+        "icon_cache_mb_after_flood": {
+          "unit": "MB",
+          "n": 5,
+          "median": 3.9914,
+          "min": 3.9914,
+          "max": 3.9914,
+          "runs": [
+            3.9914,
+            3.9914,
+            3.9914,
+            3.9914,
+            3.9914
+          ]
+        },
+        "icon_evictions": {
+          "unit": "evictions",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "icon_evictions_after_flood": {
+          "unit": "evictions",
+          "n": 5,
+          "median": 353,
+          "min": 353,
+          "max": 353,
+          "runs": [
+            353,
+            353,
+            353,
+            353,
+            353
+          ]
+        },
+        "icon_wait_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 52.9924,
+          "min": 52.6489,
+          "max": 53.0458,
+          "runs": [
+            52.9622,
+            52.6489,
+            53.0387,
+            53.0458,
+            52.9924
+          ]
+        },
+        "icons_loaded": {
+          "unit": "icons",
+          "n": 5,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "runs": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 5000,
+          "min": 5000,
+          "max": 5000,
+          "runs": [
+            5000,
+            5000,
+            5000,
+            5000,
+            5000
+          ]
+        },
+        "visible_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        }
+      }
+    },
+    "idle-empty": {
+      "metrics": {
+        "cpu_pct": {
+          "unit": "%",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0.781,
+          "runs": [
+            0,
+            0.781,
+            0,
+            0,
+            0
+          ]
+        },
+        "d2d_init_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 152.51,
+          "min": 140.36,
+          "max": 179.14,
+          "runs": [
+            140.73,
+            173.23,
+            179.14,
+            152.51,
+            140.36
+          ]
+        },
+        "frames_before_ready": {
+          "unit": "frames",
+          "n": 5,
+          "median": 3,
+          "min": 2,
+          "max": 3,
+          "runs": [
+            2,
+            3,
+            3,
+            3,
+            3
+          ]
+        },
+        "private_commit_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 66.2266,
+          "min": 65.4688,
+          "max": 67.1211,
+          "runs": [
+            66.3984,
+            65.4688,
+            67.1211,
+            66.2266,
+            65.6602
+          ]
+        },
+        "private_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 12.8906,
+          "min": 12.7383,
+          "max": 12.9141,
+          "runs": [
+            12.8906,
+            12.8789,
+            12.7383,
+            12.9141,
+            12.8906
+          ]
+        },
+        "renderer_d2d": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "visible_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "working_set_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 47.7031,
+          "min": 47.5586,
+          "max": 47.7227,
+          "runs": [
+            47.707,
+            47.6992,
+            47.5586,
+            47.7227,
+            47.7031
+          ]
+        }
+      }
+    },
+    "index-autocomplete": {
+      "metrics": {
+        "ac_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 33.47,
+          "min": 33.04,
+          "max": 42.56,
+          "runs": [
+            33.45,
+            33.67,
+            33.04,
+            33.47,
+            42.56
+          ]
+        },
+        "ac_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "elevated": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "entries": {
+          "unit": "entries",
+          "n": 5,
+          "median": 5000000,
+          "min": 5000000,
+          "max": 5000000,
+          "runs": [
+            5000000,
+            5000000,
+            5000000,
+            5000000,
+            5000000
+          ]
+        },
+        "query_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 0.68,
+          "min": 0.65,
+          "max": 1.37,
+          "runs": [
+            1.37,
+            0.73,
+            0.68,
+            0.67,
+            0.65
+          ]
+        },
+        "suggestions": {
+          "unit": "suggestions",
+          "n": 5,
+          "median": 8,
+          "min": 8,
+          "max": 8,
+          "runs": [
+            8,
+            8,
+            8,
+            8,
+            8
+          ]
+        }
+      }
+    },
+    "index-build-100k": {
+      "metrics": {
+        "build_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 82.7515,
+          "min": 80.0681,
+          "max": 89.8776,
+          "runs": [
+            89.8776,
+            80.7804,
+            84.8894,
+            82.7515,
+            80.0681
+          ]
+        },
+        "build_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "entries": {
+          "unit": "files",
+          "n": 5,
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "runs": [
+            100000,
+            100000,
+            100000,
+            100000,
+            100000
+          ]
+        },
+        "files_scanned": {
+          "unit": "files",
+          "n": 5,
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "runs": [
+            100000,
+            100000,
+            100000,
+            100000,
+            100000
+          ]
+        },
+        "folders": {
+          "unit": "folders",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "index_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 9.0508,
+          "min": 9.0508,
+          "max": 9.0508,
+          "runs": [
+            9.0508,
+            9.0508,
+            9.0508,
+            9.0508,
+            9.0508
+          ]
+        },
+        "scan_errors": {
+          "unit": "errors",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "scan_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 24.6158,
+          "min": 23.5366,
+          "max": 31.9329,
+          "runs": [
+            31.9329,
+            24.5926,
+            24.6158,
+            25.7367,
+            23.5366
+          ]
+        },
+        "write_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 57.0142,
+          "min": 56.1874,
+          "max": 60.2732,
+          "runs": [
+            57.9442,
+            56.1874,
+            60.2732,
+            57.0142,
+            56.531
+          ]
+        }
+      }
+    },
+    "index-build-1m": {
+      "metrics": {
+        "build_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1060.4801,
+          "min": 1043.9126,
+          "max": 2613.9754,
+          "runs": [
+            2613.9754,
+            1060.4801,
+            1043.9126,
+            1059.0938,
+            1125.8132
+          ]
+        },
+        "build_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "elevated": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "entries": {
+          "unit": "files",
+          "n": 5,
+          "median": 1000000,
+          "min": 1000000,
+          "max": 1000000,
+          "runs": [
+            1000000,
+            1000000,
+            1000000,
+            1000000,
+            1000000
+          ]
+        },
+        "files_scanned": {
+          "unit": "files",
+          "n": 5,
+          "median": 1000000,
+          "min": 1000000,
+          "max": 1000000,
+          "runs": [
+            1000000,
+            1000000,
+            1000000,
+            1000000,
+            1000000
+          ]
+        },
+        "folders": {
+          "unit": "folders",
+          "n": 5,
+          "median": 1000,
+          "min": 1000,
+          "max": 1000,
+          "runs": [
+            1000,
+            1000,
+            1000,
+            1000,
+            1000
+          ]
+        },
+        "index_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 90.1328,
+          "min": 90.1328,
+          "max": 90.1328,
+          "runs": [
+            90.1328,
+            90.1328,
+            90.1328,
+            90.1328,
+            90.1328
+          ]
+        },
+        "scan_errors": {
+          "unit": "errors",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "scan_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 384.9698,
+          "min": 380.4264,
+          "max": 1920.1663,
+          "runs": [
+            1920.1663,
+            380.4264,
+            384.9698,
+            383.7886,
+            394.98
+          ]
+        },
+        "write_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 680.0535,
+          "min": 658.9424,
+          "max": 730.8325,
+          "runs": [
+            693.8088,
+            680.0535,
+            658.9424,
+            675.3049,
+            730.8325
+          ]
+        }
+      }
+    },
+    "index-filter-5m": {
+      "metrics": {
+        "entries": {
+          "unit": "entries",
+          "n": 5,
+          "median": 5000000,
+          "min": 5000000,
+          "max": 5000000,
+          "runs": [
+            5000000,
+            5000000,
+            5000000,
+            5000000,
+            5000000
+          ]
+        },
+        "filter_max_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 8.5461,
+          "min": 7.9281,
+          "max": 190.6167,
+          "runs": [
+            190.6167,
+            9.3329,
+            7.9281,
+            8.3168,
+            8.5461
+          ]
+        },
+        "filter_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 0.0185,
+          "min": 0.0183,
+          "max": 0.4861,
+          "runs": [
+            0.4861,
+            0.0184,
+            0.0197,
+            0.0183,
+            0.0185
+          ]
+        },
+        "filter_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "queries": {
+          "unit": "queries",
+          "n": 5,
+          "median": 12,
+          "min": 12,
+          "max": 12,
+          "runs": [
+            12,
+            12,
+            12,
+            12,
+            12
+          ]
+        }
+      }
+    },
+    "index-health": {
+      "metrics": {
+        "bad_reported": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "disk_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 18.102,
+          "min": 18.102,
+          "max": 18.102,
+          "runs": [
+            18.102,
+            18.102,
+            18.102,
+            18.102,
+            18.102
+          ]
+        },
+        "elevated": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "health_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "pings": {
+          "unit": "pings",
+          "n": 5,
+          "median": 106,
+          "min": 93,
+          "max": 133,
+          "runs": [
+            133,
+            102,
+            106,
+            93,
+            112
+          ]
+        },
+        "rebuild_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 90.54,
+          "min": 89,
+          "max": 115.24,
+          "runs": [
+            115.24,
+            90.09,
+            90.54,
+            89,
+            94.06
+          ]
+        },
+        "rebuilt_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "startup_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 6.98,
+          "min": 6.49,
+          "max": 7.88,
+          "runs": [
+            6.61,
+            6.98,
+            7.88,
+            6.49,
+            7.29
+          ]
+        },
+        "ui_ping_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1.2095,
+          "min": 1.1323,
+          "max": 1.7464,
+          "runs": [
+            1.2095,
+            1.2211,
+            1.1323,
+            1.7464,
+            1.1554
+          ]
+        },
+        "version": {
+          "unit": "version",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "index-live": {
+      "metrics": {
+        "base_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1.0953,
+          "min": 1.0214,
+          "max": 1.1634,
+          "runs": [
+            1.0432,
+            1.1634,
+            1.1273,
+            1.0214,
+            1.0953
+          ]
+        },
+        "catchup_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 0.577,
+          "min": 0.5349,
+          "max": 1.4383,
+          "runs": [
+            1.4383,
+            1.1105,
+            0.5624,
+            0.577,
+            0.5349
+          ]
+        },
+        "caught_up": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "delta_records": {
+          "unit": "records",
+          "n": 5,
+          "median": 19,
+          "min": 18,
+          "max": 21,
+          "runs": [
+            18,
+            21,
+            21,
+            19,
+            19
+          ]
+        },
+        "elevated": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "entries": {
+          "unit": "files",
+          "n": 5,
+          "median": 200,
+          "min": 200,
+          "max": 200,
+          "runs": [
+            200,
+            200,
+            200,
+            200,
+            200
+          ]
+        },
+        "find_median_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 0.0774,
+          "min": 0.0119,
+          "max": 0.0811,
+          "runs": [
+            0.0245,
+            0.078,
+            0.0811,
+            0.0119,
+            0.0774
+          ]
+        },
+        "find_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 0.1437,
+          "min": 0.099,
+          "max": 0.1909,
+          "runs": [
+            0.1754,
+            0.1909,
+            0.1437,
+            0.1125,
+            0.099
+          ]
+        },
+        "live_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "reload_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "usn_dirs": {
+          "unit": "folders",
+          "n": 5,
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "runs": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ]
+        },
+        "usn_dirs_refreshed": {
+          "unit": "folders",
+          "n": 5,
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "runs": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ]
+        },
+        "usn_records": {
+          "unit": "records",
+          "n": 5,
+          "median": 10,
+          "min": 10,
+          "max": 11,
+          "runs": [
+            11,
+            10,
+            10,
+            10,
+            10
+          ]
+        },
+        "usn_unresolved": {
+          "unit": "folders",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 1,
+          "runs": [
+            1,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "index-query-5m": {
+      "metrics": {
+        "entries": {
+          "unit": "entries",
+          "n": 5,
+          "median": 5000000,
+          "min": 5000000,
+          "max": 5000000,
+          "runs": [
+            5000000,
+            5000000,
+            5000000,
+            5000000,
+            5000000
+          ]
+        },
+        "folders": {
+          "unit": "folders",
+          "n": 5,
+          "median": 1001,
+          "min": 1001,
+          "max": 1001,
+          "runs": [
+            1001,
+            1001,
+            1001,
+            1001,
+            1001
+          ]
+        },
+        "index_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 394.2656,
+          "min": 394.2656,
+          "max": 394.2656,
+          "runs": [
+            394.2656,
+            394.2656,
+            394.2656,
+            394.2656,
+            394.2656
+          ]
+        },
+        "index_ram_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 3.9231,
+          "min": 3.9231,
+          "max": 3.9231,
+          "runs": [
+            3.9231,
+            3.9231,
+            3.9231,
+            3.9231,
+            3.9231
+          ]
+        },
+        "names": {
+          "unit": "names",
+          "n": 5,
+          "median": 5001001,
+          "min": 5001001,
+          "max": 5001001,
+          "runs": [
+            5001001,
+            5001001,
+            5001001,
+            5001001,
+            5001001
+          ]
+        },
+        "queries": {
+          "unit": "queries",
+          "n": 5,
+          "median": 25,
+          "min": 25,
+          "max": 25,
+          "runs": [
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "query_max_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 0.4734,
+          "min": 0.4006,
+          "max": 35.4832,
+          "runs": [
+            35.4832,
+            0.4247,
+            0.4734,
+            0.5311,
+            0.4006
+          ]
+        },
+        "query_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 0.1427,
+          "min": 0.1399,
+          "max": 1.6816,
+          "runs": [
+            1.6816,
+            0.1518,
+            0.14,
+            0.1399,
+            0.1427
+          ]
+        },
+        "query_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "type_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 30.064,
+          "min": 30.0207,
+          "max": 30.9374,
+          "runs": [
+            30.9374,
+            30.0237,
+            30.0207,
+            30.064,
+            30.119
+          ]
+        }
+      }
+    },
+    "index-startup": {
+      "metrics": {
+        "caught_up": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "elevated": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "entries": {
+          "unit": "files",
+          "n": 5,
+          "median": 201,
+          "min": 201,
+          "max": 201,
+          "runs": [
+            201,
+            201,
+            201,
+            201,
+            201
+          ]
+        },
+        "found_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 148.3823,
+          "min": 146.642,
+          "max": 154.1882,
+          "runs": [
+            154.1882,
+            148.586,
+            146.642,
+            147.267,
+            148.3823
+          ]
+        },
+        "ping_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 4.7594,
+          "min": 4.5156,
+          "max": 5.1372,
+          "runs": [
+            5.1181,
+            5.1372,
+            4.7594,
+            4.6909,
+            4.5156
+          ]
+        },
+        "polls": {
+          "unit": "polls",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "startup_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 7.24,
+          "min": 6.46,
+          "max": 8.19,
+          "runs": [
+            6.46,
+            7.29,
+            7.03,
+            8.19,
+            7.24
+          ]
+        },
+        "startup_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "jobs-sync": {
+      "metrics": {
+        "dry_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "guard_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "mirror_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 192,
+          "min": 192,
+          "max": 192,
+          "runs": [
+            192,
+            192,
+            192,
+            192,
+            192
+          ]
+        },
+        "mirror_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 472,
+          "min": 464,
+          "max": 476,
+          "runs": [
+            474,
+            476,
+            472,
+            466,
+            464
+          ]
+        },
+        "mirror_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "resume_bytes": {
+          "unit": "bytes",
+          "n": 5,
+          "median": 146800640,
+          "min": 146800640,
+          "max": 159383552,
+          "runs": [
+            146800640,
+            155189248,
+            146800640,
+            159383552,
+            146800640
+          ]
+        },
+        "resume_copied": {
+          "unit": "files",
+          "n": 5,
+          "median": 35,
+          "min": 35,
+          "max": 38,
+          "runs": [
+            35,
+            37,
+            35,
+            38,
+            35
+          ]
+        },
+        "resume_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "second_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1.707,
+          "min": 1.6968,
+          "max": 1.7437,
+          "runs": [
+            1.707,
+            1.7001,
+            1.6968,
+            1.7229,
+            1.7437
+          ]
+        },
+        "second_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "vss_measured": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "kill-safety": {
+      "metrics": {
+        "bad_files": {
+          "unit": "files",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "broken_journal": {
+          "unit": "ops",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "iterations_copy": {
+          "unit": "kills",
+          "n": 5,
+          "median": 8,
+          "min": 8,
+          "max": 8,
+          "runs": [
+            8,
+            8,
+            8,
+            8,
+            8
+          ]
+        },
+        "iterations_delete": {
+          "unit": "kills",
+          "n": 5,
+          "median": 6,
+          "min": 6,
+          "max": 6,
+          "runs": [
+            6,
+            6,
+            6,
+            6,
+            6
+          ]
+        },
+        "iterations_move": {
+          "unit": "kills",
+          "n": 5,
+          "median": 6,
+          "min": 6,
+          "max": 6,
+          "runs": [
+            6,
+            6,
+            6,
+            6,
+            6
+          ]
+        },
+        "journaled": {
+          "unit": "kills",
+          "n": 5,
+          "median": 12,
+          "min": 12,
+          "max": 13,
+          "runs": [
+            13,
+            12,
+            13,
+            12,
+            12
+          ]
+        },
+        "kill_pass": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "kills": {
+          "unit": "kills",
+          "n": 5,
+          "median": 20,
+          "min": 20,
+          "max": 20,
+          "runs": [
+            20,
+            20,
+            20,
+            20,
+            20
+          ]
+        },
+        "leftover_temps": {
+          "unit": "files",
+          "n": 5,
+          "median": 579,
+          "min": 46,
+          "max": 624,
+          "runs": [
+            557,
+            579,
+            46,
+            624,
+            609
+          ]
+        },
+        "restore_bad": {
+          "unit": "files",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "menu-20": {
+      "metrics": {
+        "menu_fallback": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "menu_items": {
+          "unit": "items",
+          "n": 5,
+          "median": 20,
+          "min": 20,
+          "max": 20,
+          "runs": [
+            20,
+            20,
+            20,
+            20,
+            20
+          ]
+        },
+        "menu_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 0.1,
+          "min": 0.05,
+          "max": 0.18,
+          "runs": [
+            0.18,
+            0.05,
+            0.05,
+            0.1,
+            0.1
+          ]
+        },
+        "menu_wall_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 2.4803,
+          "min": 2.3293,
+          "max": 2.7864,
+          "runs": [
+            2.4803,
+            2.7864,
+            2.3293,
+            2.6442,
+            2.4241
+          ]
+        },
+        "real_menu_items": {
+          "unit": "items",
+          "n": 5,
+          "median": 24,
+          "min": 24,
+          "max": 24,
+          "runs": [
+            24,
+            24,
+            24,
+            24,
+            24
+          ]
+        },
+        "real_menu_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 17.44,
+          "min": 17.25,
+          "max": 17.71,
+          "runs": [
+            17.48,
+            17.71,
+            17.44,
+            17.25,
+            17.32
+          ]
+        },
+        "real_menu_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "real_menu_wall_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 179.5862,
+          "min": 178.897,
+          "max": 188.8894,
+          "runs": [
+            188.8894,
+            183.8276,
+            178.897,
+            179.1738,
+            179.5862
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 1000,
+          "min": 1000,
+          "max": 1000,
+          "runs": [
+            1000,
+            1000,
+            1000,
+            1000,
+            1000
+          ]
+        }
+      }
+    },
+    "menu-hang": {
+      "metrics": {
+        "hang_caught_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1902.64,
+          "min": 1890.23,
+          "max": 1905.57,
+          "runs": [
+            1902.64,
+            1905.57,
+            1890.23,
+            1896.77,
+            1904.14
+          ]
+        },
+        "menu_fallback": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "menu_pending_after": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "menu_pending_at_request": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "ping_max_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1.1952,
+          "min": 1.1178,
+          "max": 1.5369,
+          "runs": [
+            1.5369,
+            1.4554,
+            1.1952,
+            1.1602,
+            1.1178
+          ]
+        },
+        "pings": {
+          "unit": "pings",
+          "n": 5,
+          "median": 20,
+          "min": 20,
+          "max": 20,
+          "runs": [
+            20,
+            20,
+            20,
+            20,
+            20
+          ]
+        }
+      }
+    },
+    "open-100k-cold": {
+      "metrics": {
+        "frame_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 42.78,
+          "min": 40.94,
+          "max": 47.19,
+          "runs": [
+            42.78,
+            41.54,
+            43.22,
+            40.94,
+            47.19
+          ]
+        },
+        "open_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 42.78,
+          "min": 40.95,
+          "max": 47.2,
+          "runs": [
+            42.78,
+            41.55,
+            43.24,
+            40.95,
+            47.2
+          ]
+        },
+        "painted_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "private_commit_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 15.2969,
+          "min": 14.9492,
+          "max": 16,
+          "runs": [
+            15.2188,
+            15.6172,
+            16,
+            15.2969,
+            14.9492
+          ]
+        },
+        "private_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 10.5156,
+          "min": 9.9648,
+          "max": 10.6836,
+          "runs": [
+            9.9648,
+            10.5156,
+            10.6836,
+            10.6094,
+            9.9766
+          ]
+        },
+        "read_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 27.84,
+          "min": 27.83,
+          "max": 30.86,
+          "runs": [
+            27.84,
+            27.83,
+            28.63,
+            27.84,
+            30.86
+          ]
+        },
+        "renderer_d2d": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "runs": [
+            100000,
+            100000,
+            100000,
+            100000,
+            100000
+          ]
+        },
+        "sort_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 2.27,
+          "min": 2.21,
+          "max": 2.77,
+          "runs": [
+            2.77,
+            2.21,
+            2.24,
+            2.33,
+            2.27
+          ]
+        },
+        "visible_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "wall_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 51.2281,
+          "min": 49.1747,
+          "max": 55.1866,
+          "runs": [
+            51.5056,
+            49.2698,
+            51.2281,
+            49.1747,
+            55.1866
+          ]
+        }
+      }
+    },
+    "open-100k-warm": {
+      "metrics": {
+        "arena_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 7.625,
+          "min": 7.625,
+          "max": 7.625,
+          "runs": [
+            7.625,
+            7.625,
+            7.625,
+            7.625,
+            7.625
+          ]
+        },
+        "frame_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 179,
+          "min": 173.92,
+          "max": 268.2,
+          "runs": [
+            268.2,
+            180.44,
+            174.47,
+            173.92,
+            179
+          ]
+        },
+        "max_painted_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "open_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 35.61,
+          "min": 34.72,
+          "max": 118.78,
+          "runs": [
+            118.78,
+            36.56,
+            34.72,
+            35.61,
+            34.87
+          ]
+        },
+        "painted_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "private_commit_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 77.7539,
+          "min": 76.2344,
+          "max": 77.8242,
+          "runs": [
+            77.8242,
+            76.2344,
+            77.7539,
+            77.8008,
+            76.5234
+          ]
+        },
+        "private_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 19.7813,
+          "min": 19.6953,
+          "max": 19.8906,
+          "runs": [
+            19.8906,
+            19.7344,
+            19.6953,
+            19.8281,
+            19.7813
+          ]
+        },
+        "read_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 26.07,
+          "min": 25.46,
+          "max": 109.17,
+          "runs": [
+            109.17,
+            25.9,
+            25.46,
+            26.28,
+            26.07
+          ]
+        },
+        "renderer_d2d": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "runs": [
+            100000,
+            100000,
+            100000,
+            100000,
+            100000
+          ]
+        },
+        "scroll_frame_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 183.95,
+          "min": 178.96,
+          "max": 272.89,
+          "runs": [
+            272.89,
+            185.73,
+            178.96,
+            179.13,
+            183.95
+          ]
+        },
+        "selected_count": {
+          "unit": "rows",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "sort_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 2.24,
+          "min": 2.2,
+          "max": 2.44,
+          "runs": [
+            2.24,
+            2.21,
+            2.44,
+            2.25,
+            2.2
+          ]
+        },
+        "top_row_last": {
+          "unit": "row",
+          "n": 5,
+          "median": 99963,
+          "min": 99963,
+          "max": 99963,
+          "runs": [
+            99963,
+            99963,
+            99963,
+            99963,
+            99963
+          ]
+        },
+        "top_row_mid": {
+          "unit": "row",
+          "n": 5,
+          "median": 50000,
+          "min": 50000,
+          "max": 50000,
+          "runs": [
+            50000,
+            50000,
+            50000,
+            50000,
+            50000
+          ]
+        },
+        "visible_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "wall_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 39.9344,
+          "min": 39.0448,
+          "max": 125.7833,
+          "runs": [
+            125.7833,
+            41.0369,
+            39.0448,
+            39.9344,
+            39.3115
+          ]
+        }
+      }
+    },
+    "open-empty-cold": {
+      "metrics": {
+        "frame_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 11.33,
+          "min": 11.17,
+          "max": 14.8,
+          "runs": [
+            14.8,
+            13.79,
+            11.33,
+            11.17,
+            11.3
+          ]
+        },
+        "open_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 11.33,
+          "min": 11.17,
+          "max": 14.81,
+          "runs": [
+            14.81,
+            13.79,
+            11.33,
+            11.17,
+            11.3
+          ]
+        },
+        "private_commit_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 3.2773,
+          "min": 3.1172,
+          "max": 3.2852,
+          "runs": [
+            3.2852,
+            3.2852,
+            3.1172,
+            3.2422,
+            3.2773
+          ]
+        },
+        "private_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 2.2422,
+          "min": 2.1094,
+          "max": 2.2773,
+          "runs": [
+            2.2773,
+            2.2578,
+            2.1094,
+            2.2422,
+            2.2305
+          ]
+        },
+        "visible_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "wall_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 20.5426,
+          "min": 18.7191,
+          "max": 25.5464,
+          "runs": [
+            25.5464,
+            23.8406,
+            19.9052,
+            18.7191,
+            20.5426
+          ]
+        }
+      }
+    },
+    "photos-5k-warm": {
+      "metrics": {
+        "icons_at_open": {
+          "unit": "icons",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "icons_later_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 27.7959,
+          "min": 27.5307,
+          "max": 28.2459,
+          "runs": [
+            27.5843,
+            27.7959,
+            27.8308,
+            27.5307,
+            28.2459
+          ]
+        },
+        "icons_loaded_after": {
+          "unit": "icons",
+          "n": 5,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "runs": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ]
+        },
+        "open_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 8.61,
+          "min": 8.09,
+          "max": 8.68,
+          "runs": [
+            8.61,
+            8.65,
+            8.57,
+            8.68,
+            8.09
+          ]
+        },
+        "painted_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 5000,
+          "min": 5000,
+          "max": 5000,
+          "runs": [
+            5000,
+            5000,
+            5000,
+            5000,
+            5000
+          ]
+        },
+        "visible_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "wall_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 12.7199,
+          "min": 12.4247,
+          "max": 14.1719,
+          "runs": [
+            12.6959,
+            14.1719,
+            12.4247,
+            12.7199,
+            14.0843
+          ]
+        }
+      }
+    },
+    "preview-cycles": {
+      "metrics": {
+        "cycles": {
+          "unit": "cycles",
+          "n": 5,
+          "median": 50,
+          "min": 50,
+          "max": 50,
+          "runs": [
+            50,
+            50,
+            50,
+            50,
+            50
+          ]
+        },
+        "cycles_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "helper_pid_after": {
+          "unit": "pid",
+          "n": 5,
+          "median": 21776,
+          "min": 10544,
+          "max": 33888,
+          "runs": [
+            21776,
+            21732,
+            10544,
+            33888,
+            33484
+          ]
+        },
+        "helper_pid_before": {
+          "unit": "pid",
+          "n": 5,
+          "median": 26388,
+          "min": 2260,
+          "max": 36308,
+          "runs": [
+            26388,
+            2260,
+            17668,
+            36308,
+            30316
+          ]
+        },
+        "private_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 19.9805,
+          "min": 19.9336,
+          "max": 20.0977,
+          "runs": [
+            19.9336,
+            19.9688,
+            20.0469,
+            19.9805,
+            20.0977
+          ]
+        }
+      }
+    },
+    "preview-formats": {
+      "metrics": {
+        "format_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 67.25,
+          "min": 64.61,
+          "max": 113.05,
+          "runs": [
+            113.05,
+            74.11,
+            66.2,
+            64.61,
+            67.25
+          ]
+        },
+        "format_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "formats": {
+          "unit": "formats",
+          "n": 5,
+          "median": 6,
+          "min": 6,
+          "max": 6,
+          "runs": [
+            6,
+            6,
+            6,
+            6,
+            6
+          ]
+        }
+      }
+    },
+    "preview-idle": {
+      "metrics": {
+        "idle_closed": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "idle_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 60000,
+          "min": 60000,
+          "max": 60000,
+          "runs": [
+            60000,
+            60000,
+            60000,
+            60000,
+            60000
+          ]
+        },
+        "idle_plain_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1215.4108,
+          "min": 1211.8015,
+          "max": 1221.3519,
+          "runs": [
+            1214.0176,
+            1221.3519,
+            1211.8015,
+            1215.4108,
+            1216.4365
+          ]
+        },
+        "idle_reset_exit_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 2514.9585,
+          "min": 2505.4628,
+          "max": 2519.587,
+          "runs": [
+            2519.587,
+            2514.9585,
+            2514.2518,
+            2505.4628,
+            2518.2681
+          ]
+        },
+        "idle_reset_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "preview-image": {
+      "metrics": {
+        "helper_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 4.4023,
+          "min": 4.3984,
+          "max": 4.418,
+          "runs": [
+            4.418,
+            4.4023,
+            4.4023,
+            4.3984,
+            4.4023
+          ]
+        },
+        "image_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 27.65,
+          "min": 24.92,
+          "max": 53.74,
+          "runs": [
+            53.74,
+            27.06,
+            24.92,
+            30.7,
+            27.65
+          ]
+        },
+        "image_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "image_warm_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 6.83,
+          "min": 6.15,
+          "max": 8.3,
+          "runs": [
+            6.19,
+            8.3,
+            6.83,
+            6.85,
+            6.15
+          ]
+        }
+      }
+    },
+    "preview-pdf": {
+      "metrics": {
+        "pdf_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 237.08,
+          "min": 207.25,
+          "max": 286.14,
+          "runs": [
+            286.14,
+            207.25,
+            237.08,
+            226.57,
+            252.55
+          ]
+        },
+        "pdf_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "pdf_page_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 15.96,
+          "min": 12.37,
+          "max": 17.57,
+          "runs": [
+            17.57,
+            12.37,
+            14.42,
+            15.96,
+            17.45
+          ]
+        },
+        "pdf_pages": {
+          "unit": "pages",
+          "n": 5,
+          "median": 3,
+          "min": 3,
+          "max": 3,
+          "runs": [
+            3,
+            3,
+            3,
+            3,
+            3
+          ]
+        }
+      }
+    },
+    "preview-text": {
+      "metrics": {
+        "big_text_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 18.51,
+          "min": 17.05,
+          "max": 33.01,
+          "runs": [
+            33.01,
+            19.08,
+            18.51,
+            17.44,
+            17.05
+          ]
+        },
+        "text_helper_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 6.76,
+          "min": 6.1,
+          "max": 19.97,
+          "runs": [
+            19.97,
+            6.76,
+            6.44,
+            6.1,
+            6.87
+          ]
+        },
+        "text_lines": {
+          "unit": "lines",
+          "n": 5,
+          "median": 51,
+          "min": 51,
+          "max": 51,
+          "runs": [
+            51,
+            51,
+            51,
+            51,
+            51
+          ]
+        },
+        "text_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 9.44,
+          "min": 8.86,
+          "max": 22.75,
+          "runs": [
+            22.75,
+            9.44,
+            9.05,
+            8.86,
+            9.74
+          ]
+        },
+        "text_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "preview-video": {
+      "metrics": {
+        "first_r": {
+          "unit": "r",
+          "n": 5,
+          "median": 220,
+          "min": 220,
+          "max": 220,
+          "runs": [
+            220,
+            220,
+            220,
+            220,
+            220
+          ]
+        },
+        "seek_b": {
+          "unit": "b",
+          "n": 5,
+          "median": 220,
+          "min": 220,
+          "max": 220,
+          "runs": [
+            220,
+            220,
+            220,
+            220,
+            220
+          ]
+        },
+        "seek_target_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 3000,
+          "min": 3000,
+          "max": 3000,
+          "runs": [
+            3000,
+            3000,
+            3000,
+            3000,
+            3000
+          ]
+        },
+        "video_first_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 82.16,
+          "min": 73.5,
+          "max": 140.27,
+          "runs": [
+            140.27,
+            98.03,
+            82.16,
+            81.36,
+            73.5
+          ]
+        },
+        "video_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "video_seek_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 26.82,
+          "min": 26.01,
+          "max": 29.01,
+          "runs": [
+            26.82,
+            26.49,
+            29.01,
+            27.35,
+            26.01
+          ]
+        }
+      }
+    },
+    "ram-100k": {
+      "metrics": {
+        "arena_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 7.625,
+          "min": 7.625,
+          "max": 7.625,
+          "runs": [
+            7.625,
+            7.625,
+            7.625,
+            7.625,
+            7.625
+          ]
+        },
+        "max_painted_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "private_commit_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 77.2148,
+          "min": 75.707,
+          "max": 77.8438,
+          "runs": [
+            77.2148,
+            77.8438,
+            75.707,
+            77.8203,
+            77.1328
+          ]
+        },
+        "private_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 19.8281,
+          "min": 19.6328,
+          "max": 20.6094,
+          "runs": [
+            20.5,
+            19.8281,
+            19.6328,
+            19.6797,
+            20.6094
+          ]
+        },
+        "renderer_d2d": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "runs": [
+            100000,
+            100000,
+            100000,
+            100000,
+            100000
+          ]
+        },
+        "working_set_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 59.4336,
+          "min": 59.2422,
+          "max": 60.2188,
+          "runs": [
+            60.0898,
+            59.4336,
+            59.2422,
+            59.2969,
+            60.2188
+          ]
+        }
+      }
+    },
+    "scroll-100k": {
+      "metrics": {
+        "frame_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 181.11,
+          "min": 179.11,
+          "max": 183.26,
+          "runs": [
+            181.11,
+            181.15,
+            183.26,
+            179.11,
+            180.72
+          ]
+        },
+        "frame_ms_first": {
+          "unit": "ms",
+          "n": 5,
+          "median": 178.55,
+          "min": 176.62,
+          "max": 181.03,
+          "runs": [
+            178.55,
+            178.72,
+            181.03,
+            176.62,
+            178.03
+          ]
+        },
+        "frame_ms_last": {
+          "unit": "ms",
+          "n": 5,
+          "median": 181.11,
+          "min": 179.11,
+          "max": 183.26,
+          "runs": [
+            181.11,
+            181.15,
+            183.26,
+            179.11,
+            180.72
+          ]
+        },
+        "max_painted_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "open_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 34.57,
+          "min": 33.89,
+          "max": 35.32,
+          "runs": [
+            35.14,
+            33.89,
+            35.32,
+            34.5,
+            34.57
+          ]
+        },
+        "painted_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "runs": [
+            100000,
+            100000,
+            100000,
+            100000,
+            100000
+          ]
+        },
+        "selected_count": {
+          "unit": "rows",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "top_row_first": {
+          "unit": "row",
+          "n": 5,
+          "median": 50000,
+          "min": 50000,
+          "max": 50000,
+          "runs": [
+            50000,
+            50000,
+            50000,
+            50000,
+            50000
+          ]
+        },
+        "top_row_last": {
+          "unit": "row",
+          "n": 5,
+          "median": 99963,
+          "min": 99963,
+          "max": 99963,
+          "runs": [
+            99963,
+            99963,
+            99963,
+            99963,
+            99963
+          ]
+        },
+        "visible_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        }
+      }
+    },
+    "search-ui": {
+      "metrics": {
+        "hits": {
+          "unit": "hits",
+          "n": 5,
+          "median": 10000,
+          "min": 10000,
+          "max": 10000,
+          "runs": [
+            10000,
+            10000,
+            10000,
+            10000,
+            10000
+          ]
+        },
+        "private_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 16.6836,
+          "min": 16.2188,
+          "max": 17.375,
+          "runs": [
+            17.375,
+            16.6836,
+            17.1484,
+            16.2188,
+            16.4453
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 10000,
+          "min": 10000,
+          "max": 10000,
+          "runs": [
+            10000,
+            10000,
+            10000,
+            10000,
+            10000
+          ]
+        },
+        "search_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 11.27,
+          "min": 10.78,
+          "max": 11.95,
+          "runs": [
+            11.28,
+            11.27,
+            10.78,
+            10.99,
+            11.95
+          ]
+        },
+        "search_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "search_query_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 5.91,
+          "min": 5.82,
+          "max": 6.51,
+          "runs": [
+            5.9,
+            6.1,
+            5.91,
+            5.82,
+            6.51
+          ]
+        },
+        "type_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 53.47,
+          "min": 49.84,
+          "max": 163.27,
+          "runs": [
+            163.27,
+            53.67,
+            52.68,
+            53.47,
+            49.84
+          ]
+        },
+        "type_query_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 15.13,
+          "min": 14.18,
+          "max": 128.21,
+          "runs": [
+            128.21,
+            15.09,
+            15.13,
+            15.23,
+            14.18
+          ]
+        }
+      }
+    },
+    "tab-cycles-50": {
+      "metrics": {
+        "after_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 13.9805,
+          "min": 13.8984,
+          "max": 14.0352,
+          "runs": [
+            14.0352,
+            13.9609,
+            13.8984,
+            13.9883,
+            13.9805
+          ]
+        },
+        "before_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 12.8906,
+          "min": 12.7305,
+          "max": 12.9844,
+          "runs": [
+            12.8906,
+            12.8711,
+            12.7305,
+            12.9844,
+            12.8906
+          ]
+        },
+        "cycles": {
+          "unit": "cycles",
+          "n": 5,
+          "median": 50,
+          "min": 50,
+          "max": 50,
+          "runs": [
+            50,
+            50,
+            50,
+            50,
+            50
+          ]
+        },
+        "cycles_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 1935.0045,
+          "min": 1909.9889,
+          "max": 1954.9328,
+          "runs": [
+            1954.9328,
+            1935.0045,
+            1947.0084,
+            1928.6921,
+            1909.9889
+          ]
+        },
+        "memory_growth_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 1.0898,
+          "min": 1.0039,
+          "max": 1.168,
+          "runs": [
+            1.1445,
+            1.0898,
+            1.168,
+            1.0039,
+            1.0898
+          ]
+        },
+        "private_commit_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 69.7109,
+          "min": 68.0352,
+          "max": 69.75,
+          "runs": [
+            69.7109,
+            69.4414,
+            68.0352,
+            69.7266,
+            69.75
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "state": {
+          "unit": "state",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "tabs_open": {
+          "unit": "tabs",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "tab-extra-ram": {
+      "metrics": {
+        "after_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 19.7813,
+          "min": 19.6641,
+          "max": 19.8711,
+          "runs": [
+            19.6992,
+            19.6641,
+            19.8711,
+            19.7813,
+            19.8047
+          ]
+        },
+        "before_ws_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 19.7773,
+          "min": 19.6602,
+          "max": 19.8672,
+          "runs": [
+            19.6953,
+            19.6602,
+            19.8672,
+            19.7773,
+            19.8008
+          ]
+        },
+        "painted_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "runs": [
+            100000,
+            100000,
+            100000,
+            100000,
+            100000
+          ]
+        },
+        "tab_delta_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 0.0039,
+          "min": 0.0039,
+          "max": 0.0039,
+          "runs": [
+            0.0039,
+            0.0039,
+            0.0039,
+            0.0039,
+            0.0039
+          ]
+        },
+        "tab_new_wall_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 2.7468,
+          "min": 2.612,
+          "max": 2.8795,
+          "runs": [
+            2.6323,
+            2.7468,
+            2.8795,
+            2.7961,
+            2.612
+          ]
+        },
+        "tabs_open": {
+          "unit": "tabs",
+          "n": 5,
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "runs": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "tabs-open-9": {
+      "metrics": {
+        "painted_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        },
+        "rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "runs": [
+            100000,
+            100000,
+            100000,
+            100000,
+            100000
+          ]
+        },
+        "tab_new_ms_max": {
+          "unit": "ms",
+          "n": 5,
+          "median": 3.0146,
+          "min": 2.8032,
+          "max": 3.6633,
+          "runs": [
+            3.0146,
+            2.8032,
+            3.2579,
+            3.6633,
+            2.9194
+          ]
+        },
+        "tabs_delta_mb": {
+          "unit": "MB",
+          "n": 5,
+          "median": 0.0078,
+          "min": 0.0039,
+          "max": 0.0117,
+          "runs": [
+            0.0117,
+            0.0078,
+            0.0039,
+            0.0078,
+            0.0039
+          ]
+        },
+        "tabs_open": {
+          "unit": "tabs",
+          "n": 5,
+          "median": 10,
+          "min": 10,
+          "max": 10,
+          "runs": [
+            10,
+            10,
+            10,
+            10,
+            10
+          ]
+        },
+        "tabs_open_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 23.7078,
+          "min": 22.6836,
+          "max": 23.9192,
+          "runs": [
+            23.7078,
+            22.6836,
+            23.9192,
+            23.7008,
+            23.8164
+          ]
+        },
+        "visible_rows": {
+          "unit": "rows",
+          "n": 5,
+          "median": 37,
+          "min": 37,
+          "max": 37,
+          "runs": [
+            37,
+            37,
+            37,
+            37,
+            37
+          ]
+        }
+      }
+    },
+    "vault-trash": {
+      "metrics": {
+        "cap_bytes": {
+          "unit": "bytes",
+          "n": 5,
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "runs": [
+            1048576,
+            1048576,
+            1048576,
+            1048576,
+            1048576
+          ]
+        },
+        "cap_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "disable_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "recycle_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "restore_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 3.9372,
+          "min": 3.6585,
+          "max": 4.7394,
+          "runs": [
+            3.9372,
+            4.365,
+            3.9132,
+            4.7394,
+            3.6585
+          ]
+        },
+        "restore_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "usage_bytes": {
+          "unit": "bytes",
+          "n": 5,
+          "median": 800000,
+          "min": 800000,
+          "max": 800000,
+          "runs": [
+            800000,
+            800000,
+            800000,
+            800000,
+            800000
+          ]
+        }
+      }
+    },
+    "version-history": {
+      "metrics": {
+        "catchup_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 9.985,
+          "min": 8.9742,
+          "max": 10.4305,
+          "runs": [
+            8.9742,
+            10.4305,
+            9.985,
+            10.071,
+            9.0757
+          ]
+        },
+        "catchup_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "disk_bytes": {
+          "unit": "bytes",
+          "n": 5,
+          "median": 103,
+          "min": 103,
+          "max": 103,
+          "runs": [
+            103,
+            103,
+            103,
+            103,
+            103
+          ]
+        },
+        "disk_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "refs_measured": {
+          "unit": "bool",
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "restore_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 9.0781,
+          "min": 8.0404,
+          "max": 10.9284,
+          "runs": [
+            10.9284,
+            8.0404,
+            8.2017,
+            9.0781,
+            9.9543
+          ]
+        },
+        "restore_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "save_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 2.6441,
+          "min": 2.3484,
+          "max": 4.6637,
+          "runs": [
+            4.6637,
+            2.3484,
+            2.8133,
+            2.403,
+            2.6441
+          ]
+        },
+        "versions_before": {
+          "unit": "versions",
+          "n": 5,
+          "median": 3,
+          "min": 3,
+          "max": 3,
+          "runs": [
+            3,
+            3,
+            3,
+            3,
+            3
+          ]
+        },
+        "versions_ok": {
+          "unit": "bool",
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "runs": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "watch_ms": {
+          "unit": "ms",
+          "n": 5,
+          "median": 6.0333,
+          "min": 4.1084,
+          "max": 7.5576,
+          "runs": [
+            4.1084,
+            5.8167,
+            6.4583,
+            6.0333,
+            7.5576
+          ]
+        }
+      }
+    }
+  },
+  "coreDirHelper": {
+    "folderRecycle": {
+      "note": "coredir.exe --stdio, OPRECYCLE parent folder holding one folder batch (20,000 x 1 KB files), OPUNDO; delete_ms and undo_ms from replies; 5 runs",
+      "delete_ms": {
+        "n": 5,
+        "median": 27.89,
+        "min": 27.85,
+        "max": 31.69,
+        "runs": [
+          31.69,
+          30.35,
+          27.85,
+          27.89,
+          27.86
+        ]
+      },
+      "undo_ms": {
+        "n": 5,
+        "median": 6.35,
+        "min": 5.74,
+        "max": 6.45,
+        "runs": [
+          6.29,
+          6.45,
+          6.35,
+          6.4,
+          5.74
+        ]
+      },
+      "files_back": [
+        20000,
+        20000,
+        20000,
+        20000,
+        20000
+      ]
+    },
+    "zip200Compress": {
+      "note": "COMPRESS all on 200-file dataset; op_ms from reply; zip bytes from reply/file",
+      "op_ms": {
+        "n": 5,
+        "median": 151.61,
+        "min": 148.25,
+        "max": 156.16,
+        "runs": [
+          151.61,
+          148.25,
+          155.69,
+          156.16,
+          150.67
+        ]
+      },
+      "wall_ms": {
+        "n": 5,
+        "median": 155.9035,
+        "min": 152.075,
+        "max": 159.9655,
+        "runs": [
+          155.9035,
+          152.075,
+          159.9655,
+          159.752,
+          154.2375
+        ]
+      },
+      "zip_bytes": 14055176,
+      "files": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "ok": true
+    },
+    "zip200Extract": {
+      "note": "EXTRACT of the 7-Zip -mx1 200-file zip; ms from reply",
+      "ms": {
+        "n": 5,
+        "median": 176.63,
+        "min": 167.99,
+        "max": 188.16,
+        "runs": [
+          188.16,
+          180.63,
+          167.99,
+          170.84,
+          176.63
+        ]
+      },
+      "wall_ms": {
+        "n": 5,
+        "median": 176.8735,
+        "min": 168.1542,
+        "max": 188.3596,
+        "runs": [
+          188.3596,
+          180.8159,
+          168.1542,
+          171.0147,
+          176.8735
+        ]
+      },
+      "files": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "bytes": 18440560,
+      "ok": true
+    }
+  },
+  "arke": {
+    "copy-10k": {
+      "n": 5,
+      "median": 1747.2,
+      "min": 1667.2,
+      "max": 1765.4,
+      "runs": [
+        1754.2,
+        1765.4,
+        1705.9,
+        1667.2,
+        1747.2
+      ],
+      "median_ms": 1747.2,
+      "min_ms": 1667.2,
+      "max_ms": 1765.4,
+      "files": [
+        10000,
+        10000,
+        10000,
+        10000,
+        10000
+      ],
+      "bytes": 40960000,
+      "ok": true
+    },
+    "copy-large": {
+      "n": 5,
+      "median": 3756,
+      "min": 2699.8,
+      "max": 13040.5,
+      "runs": [
+        2699.8,
+        6608.8,
+        13040.5,
+        3756,
+        3717.2
+      ],
+      "median_ms": 3756,
+      "min_ms": 2699.8,
+      "max_ms": 13040.5,
+      "files": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "bytes": 4617089024,
+      "ok": true
+    },
+    "zip-extract-10k": {
+      "n": 5,
+      "median": 4579.1,
+      "min": 4521.2,
+      "max": 4611.2,
+      "runs": [
+        4611.2,
+        4537.8,
+        4521.2,
+        4596.9,
+        4579.1
+      ],
+      "median_ms": 4579.1,
+      "min_ms": 4521.2,
+      "max_ms": 4611.2,
+      "files": [
+        10000,
+        10000,
+        10000,
+        10000,
+        10000
+      ],
+      "bytes": 40960000,
+      "ok": true
+    },
+    "extract-onegb": {
+      "n": 5,
+      "median": 414.6,
+      "min": 385,
+      "max": 479.9,
+      "runs": [
+        479.9,
+        414.6,
+        418.3,
+        385,
+        414.1
+      ],
+      "median_ms": 414.6,
+      "min_ms": 385,
+      "max_ms": 479.9,
+      "files": [
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "bytes": 1073741824,
+      "ok": true
+    },
+    "folder-recycle": {
+      "delete_ms": {
+        "n": 5,
+        "median": 4559,
+        "min": 4455.6,
+        "max": 4815,
+        "runs": [
+          4455.6,
+          4559,
+          4475.6,
+          4602,
+          4815
+        ]
+      },
+      "undo_ms": {
+        "n": 5,
+        "median": 1774.2,
+        "min": 1753.2,
+        "max": 1794.3,
+        "runs": [
+          1794.3,
+          1753.2,
+          1786.2,
+          1773,
+          1774.2
+        ]
+      },
+      "median_ms": 4559,
+      "min_ms": 4455.6,
+      "max_ms": 4815,
+      "files": [
+        20000,
+        20000,
+        20000,
+        20000,
+        20000
+      ],
+      "bytes": 20480000,
+      "ok": true
+    },
+    "delete-20k": {
+      "delete_ms": {
+        "n": 5,
+        "median": 17950.1,
+        "min": 17139.3,
+        "max": 18351.8,
+        "runs": [
+          17139.3,
+          18351.8,
+          17950.1,
+          17935.4,
+          18027.4
+        ]
+      },
+      "undo_ms": {
+        "n": 5,
+        "median": 94011.8,
+        "min": 90788.6,
+        "max": 95270.2,
+        "runs": [
+          90788.6,
+          93516.8,
+          94011.8,
+          94051.9,
+          95270.2
+        ]
+      },
+      "median_ms": 17950.1,
+      "min_ms": 17139.3,
+      "max_ms": 18351.8,
+      "undo_median_ms": 94011.8,
+      "undo_min_ms": 90788.6,
+      "undo_max_ms": 95270.2,
+      "files": [
+        20000,
+        20000,
+        20000,
+        20000,
+        20000
+      ],
+      "bytes": 20480000,
+      "ok": true
+    }
+  },
+  "arkeZip200": {
+    "compress200-arke": {
+      "n": 5,
+      "median": 920.2,
+      "min": 893.2,
+      "max": 937.1,
+      "runs": [
+        905.2,
+        893.2,
+        920.2,
+        937.1,
+        921.4
+      ],
+      "median_ms": 920.2,
+      "min_ms": 893.2,
+      "max_ms": 937.1,
+      "ok": true,
+      "zip_bytes": 12478043,
+      "files": 200,
+      "zips": [
+        "zip200-arke.zip"
+      ]
+    },
+    "extract200-arke": {
+      "n": 5,
+      "median": 139.1,
+      "min": 137.6,
+      "max": 168.1,
+      "runs": [
+        142.5,
+        168.1,
+        139.1,
+        137.6,
+        137.7
+      ],
+      "median_ms": 139.1,
+      "min_ms": 137.6,
+      "max_ms": 168.1,
+      "ok": true,
+      "files": 200,
+      "bytes": 18440560
+    }
+  },
+  "arkeHeadless": {
+    "note": "arke.exe --bench list|startup|scroll|index on D:\\CoreDir\\data\\100k (100,000 files). list and startup: 5 runs; scroll: 2 runs of 2,500 frames; index: 1 run, C:/D:/E: directory walk without the search service (MFT service not installed).",
+    "list_total_ms": {
+      "n": 5,
+      "median": 23.8,
+      "min": 23.3,
+      "max": 24.3,
+      "runs": [
+        24.3,
+        23.5,
+        23.3,
+        23.9,
+        23.8
+      ]
+    },
+    "list_enumerate_ms": {
+      "n": 5,
+      "median": 18.8,
+      "min": 18.7,
+      "max": 18.9,
+      "runs": [
+        18.9,
+        18.9,
+        18.7,
+        18.8,
+        18.8
+      ]
+    },
+    "list_sort_ms": {
+      "n": 5,
+      "median": 5,
+      "min": 4.6,
+      "max": 5.5,
+      "runs": [
+        5.5,
+        4.6,
+        4.6,
+        5,
+        5
+      ]
+    },
+    "list_peak_working_set_bytes": 35520512,
+    "startup_first_frame_ms": {
+      "n": 5,
+      "median": 162.3,
+      "min": 159.4,
+      "max": 191.4,
+      "runs": [
+        191.4,
+        159.4,
+        162.3,
+        162.1,
+        170.7
+      ]
+    },
+    "startup_first_listing_ms": {
+      "n": 5,
+      "median": 187.2,
+      "min": 185,
+      "max": 217.7,
+      "runs": [
+        217.7,
+        185,
+        186.8,
+        187.2,
+        195.7
+      ]
+    },
+    "scroll": [
+      {
+        "avg_ms": 4.17,
+        "p50_ms": 4.17,
+        "p95_ms": 4.43,
+        "max_ms": 6.12,
+        "frames": 2500,
+        "first_listing_ms": 189.3
+      },
+      {
+        "avg_ms": 4.17,
+        "p50_ms": 4.17,
+        "p95_ms": 4.43,
+        "max_ms": 6.26,
+        "frames": 2500,
+        "first_listing_ms": 186.2
+      }
+    ],
+    "index_raw": "Arke 0.15.2 index benchmark\n  C:\\  directory walk (search service not installed)\n  D:\\  directory walk (search service not installed)\n  E:\\  directory walk (search service not installed)\n  items      3,684,139\n  time       50.1 s\n  memory     peak 324 MB, after 141 MB (working set)\n  private    peak 344 MB, after 31 MB\n  index file 125 MB\nSettings › Search › Live updates installs the search service, which reads NTFS volumes from the master file table instead of walking them."
+  },
+  "arkeArchive": {
+    "note": "arke.exe opened on tenk.zip (10,000-entry ZIP, 101 root entries); internal log: cold start first frame 178.2 ms, archive enumerate 8.9 ms, sort 0.0 ms. Not a full 10,000-row listing; root entries only.",
+    "firstFrameMs": 178.2,
+    "rootEnumerateMs": 8.9,
+    "rootSortMs": 0,
+    "rootEntries": 101
+  },
+  "baseline": {
+    "note": "Saved same-PC baseline CSVs in bench-results (Explorer and rustyfiles measured 24-30 December 2026). Explorer archive-open: run 1 is cold (885.15 ms); runs 2-5 use the cached ZIP folder handler.",
+    "explorer": {
+      "copy10k": {
+        "n": 5,
+        "median": 30925,
+        "min": 28165,
+        "max": 37801,
+        "runs": [
+          31074,
+          30925,
+          37801,
+          28749,
+          28165
+        ]
+      },
+      "copyLarge": {
+        "n": 2,
+        "median": 4603.37725,
+        "min": 3611,
+        "max": 5595.7545,
+        "runs": [
+          5595.7545,
+          3611
+        ]
+      },
+      "delete20k": {
+        "n": 1,
+        "median": 84652,
+        "min": 84652,
+        "max": 84652,
+        "runs": [
+          84652
+        ]
+      },
+      "archiveOpenCached": {
+        "n": 4,
+        "median": 2.67,
+        "min": 2.43,
+        "max": 2.84,
+        "runs": [
+          2.84,
+          2.43,
+          2.59,
+          2.75
+        ]
+      },
+      "archiveOpenCold": {
+        "n": 1,
+        "median": 885.15,
+        "min": 885.15,
+        "max": 885.15,
+        "runs": [
+          885.15
+        ]
+      },
+      "archiveExtract1g": {
+        "n": 5,
+        "median": 5586.76,
+        "min": 5522.06,
+        "max": 5816.53,
+        "runs": [
+          5816.53,
+          5541.05,
+          5586.76,
+          5742.02,
+          5522.06
+        ]
+      },
+      "open100k": {
+        "n": 5,
+        "median": 534.1,
+        "min": 498.05,
+        "max": 565.37,
+        "runs": [
+          532.23,
+          498.05,
+          549.05,
+          534.1,
+          565.37
+        ]
+      }
+    },
+    "rustyfiles": {
+      "copy10k": {
+        "n": 5,
+        "median": 5063.975,
+        "min": 4959.3319,
+        "max": 5080.5262,
+        "runs": [
+          4959.3319,
+          5080.5262,
+          5063.975,
+          5071.6543,
+          5005.9253
+        ]
+      },
+      "copyLarge": {
+        "n": 5,
+        "median": 7427.5789,
+        "min": 7136.8873,
+        "max": 11923.7437,
+        "runs": [
+          11923.7437,
+          7423.5068,
+          7578.7928,
+          7136.8873,
+          7427.5789
+        ]
+      },
+      "delete20k": {
+        "n": 5,
+        "median": 54155.0749,
+        "min": 53718.2047,
+        "max": 54569.0156,
+        "runs": [
+          53718.2047,
+          54155.0749,
+          54569.0156,
+          53878.7031,
+          54443.0593
+        ]
+      },
+      "undo20k": {
+        "n": 5,
+        "median": 9966.6489,
+        "min": 9747.109,
+        "max": 10052.3584,
+        "runs": [
+          9747.109,
+          10000.5893,
+          10052.3584,
+          9874.5588,
+          9966.6489
+        ]
+      }
+    }
+  },
+  "sevenZipFresh": {
+    "note": "D-112 200-file ZIP comparison on this PC: fresh 7-Zip 26.02 runs (process wall time), CoreDir 0.4.0 helper runs (op_ms / reply ms), Arke 0.15.2 UI runs (key press to op_center done log line). Dataset: 200 files, 18,440,560 B (fixtures/zip200-src).",
+    "dataset": {
+      "dir": "D:\\CoreDir\\target\\arke-bench\\fixtures\\zip200-src",
+      "files": 200,
+      "bytes": 18440560
+    },
+    "sevenZip": {
+      "dataset": {
+        "dir": "D:\\CoreDir\\target\\arke-bench\\fixtures\\zip200-src",
+        "files": 200,
+        "bytes": 18440560
+      },
+      "mx1": [
+        {
+          "run": 1,
+          "ms": 87.7,
+          "ok": true,
+          "bytes": 12585881
+        },
+        {
+          "run": 2,
+          "ms": 73.3,
+          "ok": true,
+          "bytes": 12585881
+        },
+        {
+          "run": 3,
+          "ms": 72.9,
+          "ok": true,
+          "bytes": 12585881
+        },
+        {
+          "run": 4,
+          "ms": 72.8,
+          "ok": true,
+          "bytes": 12585881
+        },
+        {
+          "run": 5,
+          "ms": 73.4,
+          "ok": true,
+          "bytes": 12585881
+        }
+      ],
+      "mx5": [
+        {
+          "run": 1,
+          "ms": 98.9,
+          "ok": true,
+          "bytes": 12349838
+        },
+        {
+          "run": 2,
+          "ms": 98.5,
+          "ok": true,
+          "bytes": 12349838
+        },
+        {
+          "run": 3,
+          "ms": 99.9,
+          "ok": true,
+          "bytes": 12349838
+        },
+        {
+          "run": 4,
+          "ms": 96.7,
+          "ok": true,
+          "bytes": 12349838
+        },
+        {
+          "run": 5,
+          "ms": 97.1,
+          "ok": true,
+          "bytes": 12349838
+        }
+      ],
+      "extract": [
+        {
+          "run": 1,
+          "ms": 116.4,
+          "ok": true,
+          "files": 200,
+          "bytes": 18440560
+        },
+        {
+          "run": 2,
+          "ms": 109.2,
+          "ok": true,
+          "files": 200,
+          "bytes": 18440560
+        },
+        {
+          "run": 3,
+          "ms": 112,
+          "ok": true,
+          "files": 200,
+          "bytes": 18440560
+        },
+        {
+          "run": 4,
+          "ms": 111.6,
+          "ok": true,
+          "files": 200,
+          "bytes": 18440560
+        },
+        {
+          "run": 5,
+          "ms": 120.8,
+          "ok": true,
+          "files": 200,
+          "bytes": 18440560
+        }
+      ],
+      "mx1zip": {
+        "path": "D:\\CoreDir\\target\\arke-bench\\zips\\zip200-7z-mx1.zip",
+        "bytes": 12585881
+      }
+    },
+    "coreDir": {
+      "compress": [
+        {
+          "scenario": "compress200",
+          "run": 1,
+          "open_ok": true,
+          "op_ms": 151.61,
+          "wall_ms": 155.9035,
+          "op_ok": true,
+          "notice": "Created zip200-coredir.zip (200 files).",
+          "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+          "zip_bytes": 14055176,
+          "ok": true
+        },
+        {
+          "scenario": "compress200",
+          "run": 2,
+          "open_ok": true,
+          "op_ms": 148.25,
+          "wall_ms": 152.075,
+          "op_ok": true,
+          "notice": "Created zip200-coredir.zip (200 files).",
+          "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+          "zip_bytes": 14055176,
+          "ok": true
+        },
+        {
+          "scenario": "compress200",
+          "run": 3,
+          "open_ok": true,
+          "op_ms": 155.69,
+          "wall_ms": 159.9655,
+          "op_ok": true,
+          "notice": "Created zip200-coredir.zip (200 files).",
+          "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+          "zip_bytes": 14055176,
+          "ok": true
+        },
+        {
+          "scenario": "compress200",
+          "run": 4,
+          "open_ok": true,
+          "op_ms": 156.16,
+          "wall_ms": 159.752,
+          "op_ok": true,
+          "notice": "Created zip200-coredir.zip (200 files).",
+          "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+          "zip_bytes": 14055176,
+          "ok": true
+        },
+        {
+          "scenario": "compress200",
+          "run": 5,
+          "open_ok": true,
+          "op_ms": 150.67,
+          "wall_ms": 154.2375,
+          "op_ok": true,
+          "notice": "Created zip200-coredir.zip (200 files).",
+          "zip": "D:\\CoreDir\\target\\arke-bench\\work\\zip200-coredir\\zip200-coredir\\zip200-coredir.zip",
+          "zip_bytes": 14055176,
+          "ok": true
+        }
+      ],
+      "extract": [
+        {
+          "scenario": "extract200",
+          "run": 1,
+          "open_ok": true,
+          "ms": 188.16,
+          "wall_ms": 188.3596,
+          "reply_ok": true,
+          "files": 200,
+          "bytes": 18440560,
+          "canceled": null,
+          "ok": true
+        },
+        {
+          "scenario": "extract200",
+          "run": 2,
+          "open_ok": true,
+          "ms": 180.63,
+          "wall_ms": 180.8159,
+          "reply_ok": true,
+          "files": 200,
+          "bytes": 18440560,
+          "canceled": null,
+          "ok": true
+        },
+        {
+          "scenario": "extract200",
+          "run": 3,
+          "open_ok": true,
+          "ms": 167.99,
+          "wall_ms": 168.1542,
+          "reply_ok": true,
+          "files": 200,
+          "bytes": 18440560,
+          "canceled": null,
+          "ok": true
+        },
+        {
+          "scenario": "extract200",
+          "run": 4,
+          "open_ok": true,
+          "ms": 170.84,
+          "wall_ms": 171.0147,
+          "reply_ok": true,
+          "files": 200,
+          "bytes": 18440560,
+          "canceled": null,
+          "ok": true
+        },
+        {
+          "scenario": "extract200",
+          "run": 5,
+          "open_ok": true,
+          "ms": 176.63,
+          "wall_ms": 176.8735,
+          "reply_ok": true,
+          "files": 200,
+          "bytes": 18440560,
+          "canceled": null,
+          "ok": true
+        }
+      ]
+    },
+    "arke": {
+      "compress": [
+        {
+          "run": 1,
+          "files_in_folder": 201,
+          "zips": [
+            "zip200-arke.zip"
+          ],
+          "ok": true,
+          "zip_bytes": 12478043,
+          "scenario": "compress200-arke",
+          "ms": 905.2
+        },
+        {
+          "run": 2,
+          "files_in_folder": 201,
+          "zips": [
+            "zip200-arke.zip"
+          ],
+          "ok": true,
+          "zip_bytes": 12478043,
+          "scenario": "compress200-arke",
+          "ms": 893.2
+        },
+        {
+          "run": 3,
+          "files_in_folder": 201,
+          "zips": [
+            "zip200-arke.zip"
+          ],
+          "ok": true,
+          "zip_bytes": 12478043,
+          "scenario": "compress200-arke",
+          "ms": 920.2
+        },
+        {
+          "run": 4,
+          "files_in_folder": 201,
+          "zips": [
+            "zip200-arke.zip"
+          ],
+          "ok": true,
+          "zip_bytes": 12478043,
+          "scenario": "compress200-arke",
+          "ms": 937.1
+        },
+        {
+          "run": 5,
+          "files_in_folder": 201,
+          "zips": [
+            "zip200-arke.zip"
+          ],
+          "ok": true,
+          "zip_bytes": 12478043,
+          "scenario": "compress200-arke",
+          "ms": 921.4
+        }
+      ],
+      "extract": [
+        {
+          "run": 1,
+          "files": 200,
+          "ok": true,
+          "scenario": "extract200-arke",
+          "bytes": 18440560,
+          "ms": 142.5
+        },
+        {
+          "run": 2,
+          "files": 200,
+          "ok": true,
+          "scenario": "extract200-arke",
+          "bytes": 18440560,
+          "ms": 168.1
+        },
+        {
+          "run": 3,
+          "files": 200,
+          "ok": true,
+          "scenario": "extract200-arke",
+          "bytes": 18440560,
+          "ms": 139.1
+        },
+        {
+          "run": 4,
+          "files": 200,
+          "ok": true,
+          "scenario": "extract200-arke",
+          "bytes": 18440560,
+          "ms": 137.6
+        },
+        {
+          "run": 5,
+          "files": 200,
+          "ok": true,
+          "scenario": "extract200-arke",
+          "bytes": 18440560,
+          "ms": 137.7
+        }
+      ]
+    }
+  }
+}

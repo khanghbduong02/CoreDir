@@ -4,6 +4,16 @@ All notable changes to CoreDir. The project is at version 0.4.0. A 1.0.0
 release is not cut yet: there is no signed package and no clean-VM or 30-minute
 use test (see `docs/status.md`).
 
+## Unreleased — same-PC comparison pass (1 January 2027, D-112)
+
+No app code changed; the version stays 0.4.0.
+
+- **Arke 0.15.2 tested on this PC** (x64 portable, SHA-256 `76e37c4e9deba407470cc51fe8dad23609e622340f9c1f2379cfb150fdb2aa03`, throwaway profile, not installed) with synthetic-key UI automation, timed from the key press to Arke's `op_center` "done in" log line. Scenarios: copy 10,000 files, copy 4.3 GiB, delete/undo 20,000 files (Recycle Bin), folder recycle, extract 10,000-file ZIP, extract 1 GiB ZIP, compress/extract 200-file ZIP, plus `arke.exe --bench list|startup|scroll|index` on 100,000 files.
+- **CoreDir 0.4.0 full bench suite re-run** on this PC (phases 1a–1f, 2a–2d, 3a–3d, all exit 0): copy-10k 1,829 ms, copy-large 1,053 ms, delete-20k 9,175 ms, undo 5,574 ms, ZIP open 8.44 ms, extract 1 GiB 449.05 ms (2,280 MB/s), 5M-name query 0.14 ms, 1M index build 1,060 ms, 100k docs indexed 18,512 ms (phrase 14.76 ms), version save 2.64 ms, unchanged mirror re-run 1.71 ms. Optional admin 1M index run was not repeated (earlier record 2,488 ms). Official gate CSVs are unchanged.
+- **7-Zip 26.02 re-run** on a fresh 200-file / 18,440,560 B dataset: `-mx1` 73.3 ms / 12,585,881 B, `-mx5` 98.5 ms / 12,349,838 B, extract 112.0 ms; CoreDir compress 151.61 ms / 14,055,176 B, extract 176.63 ms; Arke compress 920.2 ms / 12,478,043 B, extract 139.1 ms.
+- **Published:** `docs/competitors.md` now holds the two same-PC tables (Table 1 measured speed: CoreDir 0.4.0, File Explorer, 7-Zip 26.02, Arke 0.15.2, rustyfiles 1.3.4, Files, Filee; Table 2 features and limits) and the honest gaps; the website benchmark section, README, `docs/status.md` and `docs/decisions.md` (D-112) are updated. Raw data: `bench-results/d112-pc-comparison.json`, `d112-arke-runs.jsonl`, `d112-arke-zip200-runs.jsonl`, `d112-zip200-7zip-coredir.json`, `d112-arke-headless.txt`, `d112-coredir-0.4.0-summary.txt`.
+- **Result:** CoreDir is faster than Arke on the 4.3 GiB copy (3.6×), 20,000-file Recycle Bin delete/undo (Arke 17,950 / 94,012 ms) and the 200-file ZIP compression; Arke is faster on the 10,000-file copy (1,747 vs 1,829 ms), 1 GiB ZIP extraction (415 vs 449 ms), 200-file ZIP extraction (139.1 vs 176.6 ms) and has a folder-to-Recycle-Bin fast path (4,559 ms fresh process including the 4.5 s bin count; CoreDir helper 27.89 ms); 7-Zip wins small-ZIP size and speed; File Explorer opens a cached 10,000-entry ZIP faster (2.67 vs 8.44 ms). Not measured: Arke permanent delete (Shift+Delete was treated as recycle by Arke), Arke preview timing, Arke search query time, Arke MFT service, SMB/network share tasks (no SMB share on this PC), Files and Filee (not installed).
+
 ## 0.4.0 — 1 January 2027 (D-111)
 
 ### File Explorer gaps closed on the test PC
