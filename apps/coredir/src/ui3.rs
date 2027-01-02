@@ -1088,6 +1088,14 @@ impl Ui3 {
     pub fn build_view(&self) -> Option<PanelView> {
         let p = self.panel.as_ref()?;
         let msg = |m: &str| if m.is_empty() { None } else { Some(m.to_string()) };
+        let shown = |kind: PanelKind, i: usize, text: &str| -> String {
+            let secret = (kind == PanelKind::MapNetwork && i == 3) || (kind == PanelKind::Unc && i == 2);
+            if secret && !text.is_empty() {
+                "********".into()
+            } else {
+                text.to_string()
+            }
+        };
         match p.kind {
             PanelKind::Versions => {
                 let path = p.versions_path.clone();
@@ -1479,7 +1487,7 @@ impl Ui3 {
                     .enumerate()
                     .map(|(i, l)| PanelInput {
                         label: l.to_string(),
-                        text: p.inputs.get(i).map(|e| e.text().to_string()).unwrap_or_default(),
+                        text: shown(PanelKind::MapNetwork, i, &p.inputs.get(i).map(|e| e.text().to_string()).unwrap_or_default()),
                         focused: p.focus_row == Some(i),
                     })
                     .collect();
@@ -1651,7 +1659,7 @@ impl Ui3 {
                     .enumerate()
                     .map(|(i, l)| PanelInput {
                         label: (*l).to_string(),
-                        text: p.inputs.get(i).map(|e| e.text().to_string()).unwrap_or_default(),
+                        text: shown(p.kind, i, &p.inputs.get(i).map(|e| e.text().to_string()).unwrap_or_default()),
                         focused: p.focus_row == Some(i),
                     })
                     .collect();
@@ -2096,4 +2104,20 @@ mod tests {
         assert_eq!(v.buttons[0].label, "Resume");
     }
 
+    #[test]
+    fn password_fields_are_masked_in_the_panel_view() {
+        let mut ui = Ui3::new();
+        let mut p = Panel::new(PanelKind::Unc);
+        p.inputs = vec![TextEdit::new("srv/share"), TextEdit::new("user"), TextEdit::new("secretpw")];
+        ui.panel = Some(p);
+        let view = ui.build_view().unwrap();
+        assert_eq!(view.inputs[0].text, "srv/share");
+        assert_eq!(view.inputs[2].text, "********");
+        let mut p = Panel::new(PanelKind::MapNetwork);
+        p.inputs = vec![TextEdit::new("Z:"), TextEdit::new("share"), TextEdit::new("user"), TextEdit::new("secretpw")];
+        ui.panel = Some(p);
+        let view = ui.build_view().unwrap();
+        assert_eq!(view.inputs[3].text, "********");
+        assert!(!format!("{:?}", ui.panel_json()).contains("secretpw"));
+    }
 }

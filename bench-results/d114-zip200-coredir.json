@@ -1,34 +1,35 @@
 {
-  "generated": "2027-01-02T02:29:59.015Z",
+  "generated": "2027-01-02T02:49:50.886Z",
   "runs": 5,
+  "note": "Re-measured on the final D-114 build after audit fixes (typing, timestamps, network tree, SFX fallback). Compress is wall time from sending COMPRESS all to the final status; extract ms is wall time to the extract result, helper_ms is the in-app extract time.",
   "compress": [
     {
       "run": 1,
-      "op_ms": 72.21,
+      "op_ms": 128.42,
       "zip_bytes": 12545689,
       "ok": true
     },
     {
       "run": 2,
-      "op_ms": 66.16,
+      "op_ms": 69.6,
       "zip_bytes": 12545689,
       "ok": true
     },
     {
       "run": 3,
-      "op_ms": 66.01,
+      "op_ms": 64.08,
       "zip_bytes": 12545689,
       "ok": true
     },
     {
       "run": 4,
-      "op_ms": 64.56,
+      "op_ms": 63.29,
       "zip_bytes": 12545689,
       "ok": true
     },
     {
       "run": 5,
-      "op_ms": 64.8,
+      "op_ms": 62.66,
       "zip_bytes": 12545689,
       "ok": true
     }
@@ -36,8 +37,8 @@
   "extract": [
     {
       "run": 1,
-      "ms": 111.16,
-      "helper_ms": 110.94,
+      "ms": 113.34,
+      "helper_ms": 113.14,
       "files": 200,
       "bytes": 18440560,
       "disk_files": 200,
@@ -47,8 +48,8 @@
     },
     {
       "run": 2,
-      "ms": 118.07,
-      "helper_ms": 117.88,
+      "ms": 115.17,
+      "helper_ms": 114.98,
       "files": 200,
       "bytes": 18440560,
       "disk_files": 200,
@@ -58,8 +59,8 @@
     },
     {
       "run": 3,
-      "ms": 110.93,
-      "helper_ms": 110.76,
+      "ms": 119.51,
+      "helper_ms": 119.32,
       "files": 200,
       "bytes": 18440560,
       "disk_files": 200,
@@ -69,8 +70,8 @@
     },
     {
       "run": 4,
-      "ms": 113.47,
-      "helper_ms": 113.29,
+      "ms": 116.78,
+      "helper_ms": 116.6,
       "files": 200,
       "bytes": 18440560,
       "disk_files": 200,
@@ -80,8 +81,8 @@
     },
     {
       "run": 5,
-      "ms": 111.93,
-      "helper_ms": 111.75,
+      "ms": 119.99,
+      "helper_ms": 119.72,
       "files": 200,
       "bytes": 18440560,
       "disk_files": 200,
@@ -97,8 +98,13 @@
     "Compressed: 12545689"
   ],
   "medians": {
-    "compress_ms": 66.01,
+    "compress_ms": 64.08,
     "zip_bytes": 12545689,
-    "extract_ms": 111.93
+    "extract_ms": 116.78
+  },
+  "finalCheck": {
+    "ok": true,
+    "part_files": 0,
+    "disk_files_all_200": true
   }
 }

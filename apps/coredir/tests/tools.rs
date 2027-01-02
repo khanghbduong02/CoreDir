@@ -166,6 +166,14 @@ fn sidebar_has(st: &Value, kind: &str, path: &Path) -> bool {
     })
 }
 
+fn zip_mtime(path: &Path, name: &str) -> (u16, u8, u8, u8, u8, u8) {
+    let f = std::fs::File::open(path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
+    let mut za = zip::ZipArchive::new(f).unwrap_or_else(|e| panic!("not a ZIP {}: {e}", path.display()));
+    let zf = za.by_name(name).unwrap_or_else(|e| panic!("entry {name}: {e}"));
+    let d = zf.last_modified();
+    (d.year(), d.month(), d.day(), d.hour(), d.minute(), d.second())
+}
+
 fn zip_names(path: &Path) -> Vec<String> {
     let f = std::fs::File::open(path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
     let mut za = zip::ZipArchive::new(f).unwrap_or_else(|e| panic!("not a ZIP {}: {e}", path.display()));
@@ -858,7 +866,9 @@ fn d114_tags_shelf_workspaces_convert_group_zip_network() {
     {
         let f = std::fs::File::create(&arc).unwrap();
         let mut zw = zip::ZipWriter::new(f);
-        let opts = zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let opts = zip::write::FileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .last_modified_time(zip::DateTime::from_date_and_time(2020, 5, 6, 7, 8, 10).unwrap());
         use std::io::Write as _;
         zw.start_file("old.txt", opts).unwrap();
         zw.write_all(b"old entry").unwrap();
@@ -920,25 +930,37 @@ fn d114_tags_shelf_workspaces_convert_group_zip_network() {
     let st = h.cmd("SHELF clear");
     assert!(st["notice"].as_str().unwrap_or("").contains("empty"), "SHELF clear: {st}");
 
-    // --- Workspaces: save, leave, open ---
+    // --- Workspaces: save tabs, view and sort, leave, open ---
     let _ = h.open(&work);
+    let _ = h.cmd_ready("VIEW grid");
+    let _ = h.cmd_ready("SORT size desc");
     let st = h.cmd("WORKSPACE save demo");
     assert!(st["notice"].as_str().unwrap_or("").contains("Saved workspace"), "WORKSPACE save: {st}");
     let st = h.cmd("PANEL workspaces");
     assert_eq!(st["panel"]["kind"].as_str(), Some("workspaces"), "{st}");
     assert!(rows_of(&st).iter().any(|r| r == "demo"), "workspace row missing: {st}");
     let _ = h.open(&out);
+    let _ = h.cmd_ready("VIEW details");
+    let _ = h.cmd_ready("SORT name asc");
     let st = h.cmd("WORKSPACE open demo");
     assert!(st["notice"].as_str().unwrap_or("").contains("Opened workspace"), "WORKSPACE open: {st}");
     let st = h.wait_ready();
     assert!(st["folder"].as_str().unwrap_or("").to_lowercase().ends_with("work"), "workspace did not restore folder: {st}");
+    assert_eq!(st["view"].as_str(), Some("grid"), "workspace did not restore the view: {st}");
+    assert_eq!(st["sort"].as_str(), Some("size"), "workspace did not restore the sort key: {st}");
+    assert_eq!(st["desc"].as_bool(), Some(true), "workspace did not restore the sort direction: {st}");
     let saved = std::fs::read_to_string(local.join("workspaces.json")).unwrap_or_default();
-    assert!(saved.contains("demo") && saved.contains("work"), "workspaces.json: {saved}");
+    assert!(saved.contains("demo") && saved.contains("work") && saved.contains("grid") && saved.contains("size"), "workspaces.json: {saved}");
+    let _ = h.cmd_ready("VIEW details");
+    let _ = h.cmd_ready("SORT name asc");
 
     // --- Group by: summary rows for the open folder ---
     let st = h.cmd("PANEL groupby");
     assert_eq!(st["panel"]["kind"].as_str(), Some("groupby"), "{st}");
-    assert!(!rows_of(&st).is_empty(), "groupby rows missing: {st}");
+    let gb_rows = rows_of(&st);
+    assert!(!gb_rows.is_empty(), "groupby rows missing: {st}");
+    assert!(gb_rows.iter().any(|r| r == "TXT files") && gb_rows.iter().any(|r| r == "ZIP files"), "groupby type rows: {gb_rows:?}");
+    assert!(st["panel"]["message"].as_str().unwrap_or("").starts_with("5 item(s)"), "groupby count: {st}");
     let st = h.cmd("PANELCLICK 2");
     assert_eq!(st["panel"]["kind"].as_str(), Some("groupby"), "size grouping stays open: {st}");
     assert!(st["panel"]["message"].as_str().unwrap_or("").contains("by size"), "size grouping message: {st}");
@@ -955,12 +977,20 @@ fn d114_tags_shelf_workspaces_convert_group_zip_network() {
     let st = h.cmd("PANEL convert");
     assert_eq!(st["panel"]["kind"].as_str(), Some("convert"), "{st}");
     assert_eq!(st["panel"]["fields"].as_array().map(|a| a.len()), Some(3), "convert fields: {st}");
+    let _ = h.cmd(&format!("PANELFIELD 0|{}", work.join("note.md").display()));
+    let _ = h.cmd("PANELFIELD 1|txt");
+    let _ = h.cmd(&format!("PANELFIELD 2|{}", out.join("panel-note.txt").display()));
+    let st = h.cmd("PANELCLICK 0");
+    assert!(st["panel"]["message"].as_str().unwrap_or("").starts_with("Converted"), "convert panel action: {st}");
+    let txt = std::fs::read_to_string(out.join("panel-note.txt")).unwrap_or_default();
+    assert!(txt.contains("Body text.") && txt.contains("Title"), "text output from panel: {txt:?}");
 
     // --- ZIP editor: add and delete via commands ---
     let st = h.cmd(&format!("ZIPEDIT add {}|{}|new.txt", arc.display(), out.join("extra.txt").display()));
     assert!(st["notice"].as_str().unwrap_or("").contains("Added"), "ZIPEDIT add: {st}");
     let names = zip_names(&arc);
     assert!(names.contains(&"new.txt".to_string()) && names.contains(&"old.txt".to_string()), "zip after add: {names:?}");
+    assert_eq!(zip_mtime(&arc, "old.txt"), (2020, 5, 6, 7, 8, 10), "untouched entry must keep its modification time after ZIPEDIT add");
     let st = h.cmd(&format!("ZIPEDIT del {}|old.txt", arc.display()));
     assert!(st["notice"].as_str().unwrap_or("").contains("Deleted"), "ZIPEDIT del: {st}");
     let names = zip_names(&arc);
@@ -978,14 +1008,32 @@ fn d114_tags_shelf_workspaces_convert_group_zip_network() {
     let st = h.cmd("PANELCLICK 1");
     assert!(st["notice"].as_str().unwrap_or("").contains("Deleted"), "second delete click: {st}");
     assert!(zip_names(&arc).is_empty(), "archive must be empty");
+    let _ = h.cmd(&format!("PANELFIELD 0|{}", out.join("extra.txt").display()));
+    let _ = h.cmd("PANELFIELD 1|panel-added.txt");
+    let st = h.cmd("PANELCLICK 0");
+    assert!(st["panel"]["message"].as_str().unwrap_or("").contains("Added"), "zip panel add: {st}");
+    assert_eq!(zip_names(&arc), vec!["panel-added.txt".to_string()], "zip after panel add");
 
     // --- Shell folders, network tree, UNC panel ---
     let st = h.cmd("PANEL shellfolders");
     assert_eq!(st["panel"]["kind"].as_str(), Some("shellfolders"), "{st}");
     assert!(rows_of(&st).len() >= 6, "shell folders list: {st}");
+    let _ = h.cmd("PANELROW 0");
+    let st = h.cmd("PANELCLICK 0");
+    assert!(st["panel"]["message"].as_str().unwrap_or("").contains("Windows Explorer"), "shell target is opened with Windows Explorer: {st}");
+    let _ = h.cmd("PANELROW 5");
+    let _ = h.cmd("PANELCLICK 0");
+    let st = h.wait_ready();
+    let profile = std::env::var("USERPROFILE").unwrap_or_default();
+    assert!(st["folder"].as_str().map_or(false, |f| f.eq_ignore_ascii_case(&profile)), "shell folder 'User profile' should open {profile}: {st}");
     let st = h.cmd("PANEL networktree");
     assert_eq!(st["panel"]["kind"].as_str(), Some("networktree"), "{st}");
-    assert!(st["panel"]["rows"].is_array(), "network panel rows: {st}");
+    let rows = rows_of(&st);
+    let details = details_of(&st);
+    assert!(!rows.iter().any(|r| r.contains("No network computers")), "placeholder must not be a row: {rows:?}");
+    for d in &details {
+        assert!(d.is_empty() || d.starts_with("\\\\"), "network row detail must be a UNC path: {details:?}");
+    }
     let st = h.cmd("PANEL unc");
     assert_eq!(st["panel"]["kind"].as_str(), Some("unc"), "{st}");
     assert_eq!(st["panel"]["fields"].as_array().map(|a| a.len()), Some(3), "unc fields: {st}");

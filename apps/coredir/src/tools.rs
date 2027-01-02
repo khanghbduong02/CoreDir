@@ -384,7 +384,11 @@ fn add_to_zip(
     }
     if meta.is_dir() {
         let dir_name = format!("{}/", entry.trim_end_matches('/'));
-        zw.add_directory(dir_name.as_str(), opts).map_err(|e| format!("Could not add folder {entry}: {e}"))?;
+        let dopts = match zip_datetime(&meta) {
+            Some(dt) => opts.last_modified_time(dt),
+            None => opts,
+        };
+        zw.add_directory(dir_name.as_str(), dopts).map_err(|e| format!("Could not add folder {entry}: {e}"))?;
         stats.folders += 1;
         let mut children: Vec<_> = fs::read_dir(path)
             .map_err(|e| format!("Could not read {}: {e}", path.display()))?
@@ -400,7 +404,10 @@ fn add_to_zip(
     }
     let mut f = File::open(path).map_err(|e| format!("Could not open {}: {e}", path.display()))?;
     // ZIP64 when a member needs it: files of 4 GiB or more would fail otherwise.
-    let opts = opts.large_file(meta.len() > 0xFFFF_FFFF);
+    let mut opts = opts.large_file(meta.len() > 0xFFFF_FFFF);
+    if let Some(dt) = zip_datetime(&meta) {
+        opts = opts.last_modified_time(dt);
+    }
     zw.start_file(entry, opts).map_err(|e| format!("Could not add {entry}: {e}"))?;
     let mut buf = vec![0u8; 256 * 1024];
     let mut read_so_far = 0u64;
@@ -489,11 +496,83 @@ const ZIP_FAST_LEVEL: u32 = 5;
 const ZIP_ATTR_FILE: u32 = 0o100644 << 16;
 const ZIP_ATTR_DIR: u32 = 0o040755 << 16;
 
+/// File modification time as a Windows FILETIME in local time (ZIP stores
+/// local DOS time, and the archive reader turns DOS time back to UTC).
+fn local_filetime(meta: &fs::Metadata) -> u64 {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
+        let ft = meta.last_write_time();
+        let utc = FILETIME { dwLowDateTime: ft as u32, dwHighDateTime: (ft >> 32) as u32 };
+        let mut local = FILETIME::default();
+        if unsafe { FileTimeToLocalFileTime(&utc, &mut local) }.is_ok() {
+            return ((local.dwHighDateTime as u64) << 32) | local.dwLowDateTime as u64;
+        }
+        return ft;
+    }
+    #[cfg(not(windows))]
+    {
+        const EPOCH_DIFF: u64 = 11_644_473_600;
+        match meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()) {
+            Some(d) => d.as_secs().saturating_add(EPOCH_DIFF).saturating_mul(10_000_000),
+            None => 0,
+        }
+    }
+}
+
+/// Civil date and time of a FILETIME (100 ns ticks since 1601).
+fn civil_from_filetime(ft: u64) -> (i64, u16, u16, u16, u16, u16) {
+    if ft < 11_644_473_600 * 10_000_000 {
+        return (1980, 1, 1, 0, 0, 0);
+    }
+    let secs = ft / 10_000_000 - 11_644_473_600;
+    let days = (secs / 86_400) as i64;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let mut year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u16;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u16;
+    if month <= 2 {
+        year += 1;
+    }
+    let rem = secs % 86_400;
+    let hour = (rem / 3600) as u16;
+    let min = ((rem % 3600) / 60) as u16;
+    let sec = (rem % 60) as u16;
+    (year.clamp(1980, 2107), month, day, hour, min, sec)
+}
+
+/// Civil local date and time of a file's modification time.
+fn civil_datetime(meta: &fs::Metadata) -> (i64, u16, u16, u16, u16, u16) {
+    civil_from_filetime(local_filetime(meta))
+}
+
+/// MS-DOS time and date fields of a ZIP entry (UTC, 2-second resolution).
+fn dos_datetime(meta: &fs::Metadata) -> (u16, u16) {
+    let (y, m, d, h, mi, s) = civil_datetime(meta);
+    let time = (h << 11) | (mi << 5) | (s / 2);
+    let date = (((y - 1980) as u16) << 9) | (m << 5) | d;
+    (time, date)
+}
+
+fn zip_datetime(meta: &fs::Metadata) -> Option<zip::DateTime> {
+    let (y, m, d, h, mi, s) = civil_datetime(meta);
+    zip::DateTime::from_date_and_time(y as u16, m as u8, d as u8, h as u8, mi as u8, s as u8).ok()
+}
+
 struct ZipItem {
     name: String,
     path: Option<PathBuf>,
     size: u64,
     file_seq: usize,
+    dos_time: u16,
+    dos_date: u16,
 }
 
 struct ZipPayload {
@@ -512,6 +591,8 @@ struct ZipRecord {
     usize_size: u32,
     offset: u32,
     external_attrs: u32,
+    dos_time: u16,
+    dos_date: u16,
 }
 
 fn zip_flags(name: &str) -> u16 {
@@ -531,14 +612,14 @@ fn zip_put_u32(out: &mut Vec<u8>, v: u32) {
 }
 
 /// Local file header of a ZIP entry (sizes and CRC are known up front).
-fn zip_local_header(name: &str, flags: u16, method: u16, crc: u32, csize: u32, usize_size: u32) -> Vec<u8> {
+fn zip_local_header(name: &str, flags: u16, method: u16, crc: u32, csize: u32, usize_size: u32, dos_time: u16, dos_date: u16) -> Vec<u8> {
     let mut h = Vec::with_capacity(30 + name.len());
     zip_put_u32(&mut h, 0x0403_4b50);
     zip_put_u16(&mut h, 20);
     zip_put_u16(&mut h, flags);
     zip_put_u16(&mut h, method);
-    zip_put_u16(&mut h, 0); // time 00:00:00
-    zip_put_u16(&mut h, 0x0021); // date 1980-01-01, the zip crate default
+    zip_put_u16(&mut h, dos_time);
+    zip_put_u16(&mut h, dos_date);
     zip_put_u32(&mut h, crc);
     zip_put_u32(&mut h, csize);
     zip_put_u32(&mut h, usize_size);
@@ -555,8 +636,8 @@ fn zip_central_header(r: &ZipRecord) -> Vec<u8> {
     zip_put_u16(&mut h, 20);
     zip_put_u16(&mut h, r.flags);
     zip_put_u16(&mut h, r.method);
-    zip_put_u16(&mut h, 0);
-    zip_put_u16(&mut h, 0x0021);
+    zip_put_u16(&mut h, r.dos_time);
+    zip_put_u16(&mut h, r.dos_date);
     zip_put_u32(&mut h, r.crc);
     zip_put_u32(&mut h, r.csize);
     zip_put_u32(&mut h, r.usize_size);
@@ -579,9 +660,10 @@ fn collect_zip_items(path: &Path, entry: &str, out: &mut Vec<ZipItem>, ctl: Opti
     if meta.file_type().is_symlink() {
         return Ok(());
     }
+    let (dos_time, dos_date) = dos_datetime(&meta);
     if meta.is_dir() {
         let dir_name = format!("{}/", entry.trim_end_matches('/'));
-        out.push(ZipItem { name: dir_name, path: None, size: 0, file_seq: usize::MAX });
+        out.push(ZipItem { name: dir_name, path: None, size: 0, file_seq: usize::MAX, dos_time, dos_date });
         let mut children: Vec<_> = fs::read_dir(path)
             .map_err(|e| format!("Could not read {}: {e}", path.display()))?
             .filter_map(|r| r.ok())
@@ -594,7 +676,7 @@ fn collect_zip_items(path: &Path, entry: &str, out: &mut Vec<ZipItem>, ctl: Opti
         }
         return Ok(());
     }
-    out.push(ZipItem { name: entry.to_string(), path: Some(path.to_path_buf()), size: meta.len(), file_seq: usize::MAX });
+    out.push(ZipItem { name: entry.to_string(), path: Some(path.to_path_buf()), size: meta.len(), file_seq: usize::MAX, dos_time, dos_date });
     Ok(())
 }
 
@@ -723,7 +805,7 @@ fn write_zip_fast(
             }
             if it.path.is_none() {
                 let flags = zip_flags(&it.name);
-                let h = zip_local_header(&it.name, flags, 0, 0, 0, 0);
+                let h = zip_local_header(&it.name, flags, 0, 0, 0, 0, it.dos_time, it.dos_date);
                 if let Err(e) = out.write_all(&h) {
                     first_err = Some(format!("Could not write {}: {e}", it.name));
                     break;
@@ -737,6 +819,8 @@ fn write_zip_fast(
                     usize_size: 0,
                     offset: offset as u32,
                     external_attrs: ZIP_ATTR_DIR,
+                    dos_time: it.dos_time,
+                    dos_date: it.dos_date,
                 });
                 offset += h.len() as u64;
                 stats.folders += 1;
@@ -772,7 +856,7 @@ fn write_zip_fast(
             let p = pending.remove(&seq).unwrap();
             let flags = zip_flags(&it.name);
             let csize = p.data.len() as u32;
-            let h = zip_local_header(&it.name, flags, p.method, p.crc, csize, p.usize_size);
+            let h = zip_local_header(&it.name, flags, p.method, p.crc, csize, p.usize_size, it.dos_time, it.dos_date);
             if let Err(e) = out.write_all(&h).and_then(|_| out.write_all(&p.data)) {
                 first_err = Some(format!("Could not write {}: {e}", it.name));
                 break;
@@ -786,6 +870,8 @@ fn write_zip_fast(
                 usize_size: p.usize_size,
                 offset: offset as u32,
                 external_attrs: ZIP_ATTR_FILE,
+                dos_time: it.dos_time,
+                dos_date: it.dos_date,
             });
             offset += h.len() as u64 + p.data.len() as u64;
             stats.files += 1;

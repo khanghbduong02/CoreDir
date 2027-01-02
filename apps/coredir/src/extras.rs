@@ -110,28 +110,6 @@ pub fn clear_tags(local: &Path, path: &str) -> Result<(), String> {
     save_tags(local, &map)
 }
 
-/// All tagged paths under `folder` (path is inside the folder), with tags.
-#[allow(dead_code)]
-pub fn tagged_in_folder(local: &Path, folder: &str) -> Vec<(String, Vec<String>)> {
-    let root = tag_key(folder);
-    load_tags(local)
-        .into_iter()
-        .filter(|(k, _)| k.starts_with(&root) && k.len() > root.len())
-        .collect()
-}
-
-/// Count of files per tag, sorted by tag name.
-#[allow(dead_code)]
-pub fn tag_counts(local: &Path) -> Vec<(String, usize)> {
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for tags in load_tags(local).values() {
-        for t in tags {
-            *counts.entry(t.to_lowercase()).or_insert(0) += 1;
-        }
-    }
-    counts.into_iter().collect()
-}
-
 // ---------------------------------------------------------------------------
 // Workspaces (workspaces.json)
 // ---------------------------------------------------------------------------
@@ -414,7 +392,6 @@ pub fn convert_file(src: &Path, dest: &Path, fmt: &str) -> Result<String, String
     }
     let fmt = fmt.trim().trim_start_matches('.').to_ascii_lowercase();
     let src_ext = ext_lower(src);
-    let dest_ext = ext_lower(dest);
     if dest == src {
         return Err("The output file is the same as the source file.".into());
     }
@@ -474,7 +451,6 @@ pub fn convert_file(src: &Path, dest: &Path, fmt: &str) -> Result<String, String
             ))
         }
     };
-    let _ = dest_ext;
     let img = image::open(src).map_err(|e| format!("Cannot read image {}: {e}", src.display()))?;
     let result = match out_fmt {
         image::ImageFormat::Jpeg | image::ImageFormat::Pnm => image::DynamicImage::ImageRgb8(img.to_rgb8()).save_with_format(dest, out_fmt),
@@ -523,7 +499,15 @@ pub fn group_entries(entries: &[GroupInput], by: &str) -> Vec<(String, usize, u6
                 } else if e.mtime >= now_ft.saturating_sub(30 * 86_400 * 10_000_000) {
                     "Last 30 days".to_string()
                 } else {
-                    let year = 1601 + (e.mtime / 10_000_000) / (365 * 86_400);
+                    let unix = (e.mtime / 10_000_000).saturating_sub(11_644_473_600) as i64;
+                    let z = unix.div_euclid(86_400) + 719_468;
+                    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+                    let doe = z - era * 146_097;
+                    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+                    let y = yoe + era * 400;
+                    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+                    let mp = (5 * doy + 2) / 153;
+                    let year = y + if mp >= 10 { 1 } else { 0 };
                     format!("{year}")
                 }
             }
@@ -567,7 +551,7 @@ pub fn group_entries(entries: &[GroupInput], by: &str) -> Vec<(String, usize, u6
         slot.1 += if e.is_dir { 0 } else { e.size };
     }
     let mut out: Vec<(String, usize, u64)> = map.into_iter().map(|(k, (n, b))| (k, n, b)).collect();
-    // Folders first for the type/size modes, then by size descending.
+    // Folders first for the type/size modes, then by item count descending.
     let order = |label: &str| if label == "Folders" { 0 } else { 1 };
     out.sort_by(|a, b| order(&a.0).cmp(&order(&b.0)).then(b.1.cmp(&a.1)).then(a.0.cmp(&b.0)));
     out
@@ -611,7 +595,39 @@ fn copy_recursive(src: &Path, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Copy file modification times from the old archive to the extracted temp
+/// tree, so untouched entries keep their dates after the rewrite.
+fn apply_archive_times(archive: &str, temp_root: &Path) {
+    use std::time::{Duration, UNIX_EPOCH};
+    fn set_mtime(path: &Path, ft: u64) {
+        if ft < 11_644_473_600 * 10_000_000 {
+            return;
+        }
+        let secs = ft / 10_000_000 - 11_644_473_600;
+        let t = UNIX_EPOCH + Duration::from_secs(secs);
+        let times = std::fs::FileTimes::new().set_modified(t);
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(path) {
+            let _ = f.set_times(times);
+        }
+    }
+    fn walk(archive: &str, inner: &str, dir: &Path) {
+        let Ok(listing) = coredir_archive::list_folder(archive, inner, None) else { return };
+        for e in listing.entries {
+            let path = dir.join(e.name.replace('/', "\\"));
+            if e.is_dir {
+                let child = if inner.is_empty() { e.name.clone() } else { format!("{inner}/{}", e.name) };
+                walk(archive, &child, &path);
+            } else if e.mtime != 0 {
+                set_mtime(&path, e.mtime);
+            }
+        }
+    }
+    walk(archive, "", temp_root);
+}
+
 fn write_new_archive(temp_root: &Path, archive: &Path) -> Result<(), String> {
+    let archive_str = archive.to_string_lossy().to_string();
+    apply_archive_times(&archive_str, temp_root);
     let mut top: Vec<String> = std::fs::read_dir(temp_root)
         .map_err(|e| format!("Cannot read temporary folder: {e}"))?
         .filter_map(|e| e.ok())
@@ -739,77 +755,77 @@ pub fn shell_namespaces() -> Vec<(&'static str, &'static str, &'static str)> {
 // Network tree and UNC credentials.
 // ---------------------------------------------------------------------------
 
-const RESOURCE_GLOBALNET: u32 = 2;
-const RESOURCETYPE_ANY: u32 = 0;
-const RESOURCEUSAGE_CONNECTABLE: u32 = 1;
-const RESOURCEUSAGE_CONTAINER: u32 = 2;
-
-/// Enumerate network containers and shares. Limited to 40 rows so a dead
-/// network cannot fill the panel. The caller runs it with a timeout or on a
-/// panel open.
+/// Enumerate network shares through WNet (GLOBALNET containers up to depth
+/// 3, at most 40 rows). Provider containers without a UNC path are scanned
+/// but are not rows; every returned row has a \\server\share path that the
+/// Network panel can open. No row means no share was listed.
 pub fn network_tree() -> Vec<(String, String)> {
+    use windows::Win32::Foundation::HANDLE;
     use windows::Win32::NetworkManagement::WNet::{
         WNetCloseEnum, WNetEnumResourceW, WNetOpenEnumW, NETRESOURCEW, NET_RESOURCE_SCOPE, NET_RESOURCE_TYPE, WNET_OPEN_ENUM_USAGE,
     };
-    fn one(scope: NET_RESOURCE_SCOPE, ty: NET_RESOURCE_TYPE, usage: WNET_OPEN_ENUM_USAGE, parent: Option<&NETRESOURCEW>) -> Vec<NETRESOURCEW> {
-        let mut out = Vec::new();
-        let mut h = windows::Win32::Foundation::HANDLE::default();
-        let rc = unsafe { WNetOpenEnumW(scope, ty, usage, parent.map(|x| x as *const NETRESOURCEW), &mut h) };
-        if rc.0 != 0 {
-            return out;
-        }
-        let mut buf = vec![0u64; 32 * 1024 / 8];
-        loop {
-            let mut count: u32 = u32::MAX;
-            let mut size = (buf.len() * 8) as u32;
-            let rc = unsafe { WNetEnumResourceW(h, &mut count, buf.as_mut_ptr() as *mut core::ffi::c_void, &mut size) };
-            if rc.0 != 0 || count == 0 || count == u32::MAX {
-                break;
-            }
-            let items = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const NETRESOURCEW, (count as usize).min(buf.len() * 8 / std::mem::size_of::<NETRESOURCEW>())) };
-            out.extend_from_slice(items);
-            if out.len() >= 64 {
-                break;
-            }
-        }
-        unsafe {
-            let _ = WNetCloseEnum(h);
-        }
-        out
-    }
-    fn text(p: windows::core::PWSTR) -> String {
+    unsafe fn wide_text(p: *const u16) -> String {
         if p.is_null() {
-            String::new()
-        } else {
-            unsafe { p.to_string() }.unwrap_or_default()
+            return String::new();
         }
+        let mut n = 0usize;
+        while *p.add(n) != 0 {
+            n += 1;
+            if n >= 4096 {
+                break;
+            }
+        }
+        String::from_utf16_lossy(std::slice::from_raw_parts(p, n))
     }
-    fn walk(scope: NET_RESOURCE_SCOPE, ty: NET_RESOURCE_TYPE, usage: WNET_OPEN_ENUM_USAGE, parent: Option<&NETRESOURCEW>, depth: usize, out: &mut Vec<(String, String)>) {
+    unsafe fn walk(scope: NET_RESOURCE_SCOPE, ty: NET_RESOURCE_TYPE, usage: WNET_OPEN_ENUM_USAGE, parent: *const NETRESOURCEW, depth: usize, out: &mut Vec<(String, String)>) {
         if depth > 3 || out.len() >= 40 {
             return;
         }
-        for it in one(scope, ty, usage, parent) {
-            if out.len() >= 40 {
+        let mut h = HANDLE::default();
+        let rc = WNetOpenEnumW(scope, ty, usage, if parent.is_null() { None } else { Some(parent) }, &mut h);
+        if rc.0 != 0 {
+            return;
+        }
+        let mut buf = vec![0u64; 32 * 1024 / 8];
+        'outer: loop {
+            let mut count: u32 = u32::MAX;
+            let mut size = (buf.len() * 8) as u32;
+            let rc = WNetEnumResourceW(h, &mut count, buf.as_mut_ptr() as *mut core::ffi::c_void, &mut size);
+            if rc.0 != 0 || count == 0 || count == u32::MAX {
                 break;
             }
-            let remote = text(it.lpRemoteName);
-            let comment = text(it.lpComment);
-            let label = if !comment.is_empty() { comment.clone() } else if !remote.is_empty() { remote.clone() } else { "Network".to_string() };
-            let path = if remote.starts_with("\\\\") { remote.clone() } else { String::new() };
-            let indent = "  ".repeat(depth.saturating_sub(1));
-            out.push((format!("{indent}{label}"), path));
-            let is_container = (it.dwUsage & RESOURCEUSAGE_CONTAINER) != 0 && (it.dwUsage & RESOURCEUSAGE_CONNECTABLE) == 0;
-            if is_container && depth < 3 {
-                let child_usage = WNET_OPEN_ENUM_USAGE(RESOURCEUSAGE_CONTAINER | RESOURCEUSAGE_CONNECTABLE);
-                walk(NET_RESOURCE_SCOPE(RESOURCE_GLOBALNET), NET_RESOURCE_TYPE(RESOURCETYPE_ANY), child_usage, Some(&it), depth + 1, out);
+            let cap = (count as usize).min(buf.len() * 8 / std::mem::size_of::<NETRESOURCEW>());
+            for idx in 0..cap {
+                if out.len() >= 40 {
+                    break 'outer;
+                }
+                // The item lives in `buf`, which stays alive for this call and
+                // any recursive call below; strings are copied before `buf` drops.
+                let nr = buf.as_ptr().add(idx * std::mem::size_of::<NETRESOURCEW>()) as *const NETRESOURCEW;
+                let remote = wide_text((*nr).lpRemoteName.0 as *const u16);
+                let comment = wide_text((*nr).lpComment.0 as *const u16);
+                let d_usage = (*nr).dwUsage;
+                let is_container = (d_usage & 2) != 0 && (d_usage & 1) == 0;
+                if is_container && depth < 3 {
+                    walk(scope, ty, WNET_OPEN_ENUM_USAGE(2 | 1), nr, depth + 1, out);
+                } else if remote.starts_with("\\\\") {
+                    let label = if comment.is_empty() { remote.clone() } else { comment };
+                    out.push((label, remote));
+                }
             }
         }
+        let _ = WNetCloseEnum(h);
     }
     let mut out = Vec::new();
-    let root_usage = WNET_OPEN_ENUM_USAGE(RESOURCEUSAGE_CONTAINER);
-    walk(NET_RESOURCE_SCOPE(RESOURCE_GLOBALNET), NET_RESOURCE_TYPE(RESOURCETYPE_ANY), root_usage, None, 1, &mut out);
-    if out.is_empty() {
-        out.push(("No network computers or shares were listed.".to_string(), String::new()));
+    unsafe {
+        walk(
+            NET_RESOURCE_SCOPE(2),
+            NET_RESOURCE_TYPE(0),
+            WNET_OPEN_ENUM_USAGE(2),
+            std::ptr::null(),
+            1,
+            &mut out,
+        );
     }
     out
 }

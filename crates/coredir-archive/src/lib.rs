@@ -294,6 +294,11 @@ fn zip_raw_entries(archive: &str, limit: usize) -> Option<(Vec<RawEntry>, usize,
     let cd_offset = zip_u32(e, 16) as u64;
     let eocd_pos = len - tail_len + at as u64;
     let shift = eocd_pos.checked_sub(cd_offset + cd_size).unwrap_or(0);
+    // Prepended data (self-extracting stub) moves every local header; the
+    // zip-crate fallback handles it, the raw path does not.
+    if shift != 0 {
+        return None;
+    }
     let start = cd_offset + shift;
     if cd_size > len || count > cd_size / 46 + 1 || start.checked_add(cd_size)? > len {
         return None;
@@ -822,6 +827,10 @@ fn zip_cd_entries(archive: &str) -> Option<Vec<ZipCdEntry>> {
     }
     let eocd_pos = len - tail_len + at as u64;
     let shift = eocd_pos.checked_sub(cd_offset + cd_size).unwrap_or(0);
+    // Prepended data (self-extracting stub) moves every local header; use the zip-crate fallback.
+    if shift != 0 {
+        return None;
+    }
     let start = cd_offset + shift;
     if cd_size > len || count > (cd_size as usize) / 46 + 1 || start.checked_add(cd_size)? > len {
         return None;
@@ -2052,6 +2061,25 @@ mod tests {
             .collect();
         assert_eq!(entries.len(), 1, "one destination file expected on Windows: {entries:?}");
         assert_eq!(std::fs::read(dest.join("dup.txt")).unwrap(), b"second");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn prepended_data_zip_falls_back_and_extracts() {
+        let d = temp_dir("sfxzip");
+        let zip = d.join("sfx.zip");
+        make_zip(&zip, &[("payload.txt", b"stub payload")]);
+        let mut bytes: Vec<u8> = vec![0x4d, 0x5a];
+        bytes.extend(std::iter::repeat(0x90u8).take(98));
+        bytes.extend(std::fs::read(&zip).unwrap());
+        std::fs::write(&zip, &bytes).unwrap();
+        let zs = zip.to_string_lossy().to_string();
+        assert!(zip_cd_entries(&zs).is_none(), "raw path must skip archives with prepended data");
+        let dest = d.join("out");
+        let cancel = AtomicBool::new(false);
+        let mut prog = |_: &ExtractProgress| {};
+        let rep = extract_all(&zs, &dest, None, &cancel, &mut prog).unwrap();
+        assert_eq!(rep.files, 1);
+        assert_eq!(std::fs::read(dest.join("payload.txt")).unwrap(), b"stub payload");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

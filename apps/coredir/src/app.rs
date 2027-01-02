@@ -4039,7 +4039,7 @@ impl App {
             Command::PanelField(n, text) => {
                 self.pending = None;
                 if let Some(p) = self.ui3.panel.as_mut() {
-                    if matches!(p.kind, PanelKind::Jobs | PanelKind::Rename | PanelKind::MapNetwork | PanelKind::Tags | PanelKind::Workspaces | PanelKind::Convert | PanelKind::ZipEdit | PanelKind::Unc) && n < p.inputs.len() {
+                    if panel_has_inputs(p.kind) && n < p.inputs.len() {
                         p.inputs[n] = TextEdit::new(&text);
                         p.confirm = None;
                     }
@@ -5667,7 +5667,7 @@ impl App {
             return false;
         }
         if let Some(p) = self.ui3.panel.as_mut() {
-            if matches!(p.kind, PanelKind::Jobs | PanelKind::Rename | PanelKind::MapNetwork) {
+            if panel_has_inputs(p.kind) {
                 if let Some(i) = p.focus_row {
                     if let Some(e) = p.inputs.get_mut(i) {
                         e.insert(c);
@@ -8557,6 +8557,14 @@ fn state_name(l: &LoadState) -> &'static str {
     }
 }
 
+/// Panels whose text fields accept typing in the window.
+fn panel_has_inputs(kind: PanelKind) -> bool {
+    matches!(
+        kind,
+        PanelKind::Jobs | PanelKind::Rename | PanelKind::MapNetwork | PanelKind::Tags | PanelKind::Workspaces | PanelKind::Convert | PanelKind::ZipEdit | PanelKind::Unc
+    )
+}
+
 fn parse_sort_key(s: &str) -> SortKey {
     match s.trim().to_ascii_lowercase().as_str() {
         "size" => SortKey::Size,
@@ -10273,10 +10281,11 @@ impl App {
                     t.folder.as_ref().map(|f| extras::WsTab { folder: f.clone(), title: t.title.clone().unwrap_or_default() })
                 })
                 .collect();
+            let active = p.tabs.active.min(tabs.len().saturating_sub(1));
             let at = p.tabs.active();
             panes.push(extras::WsPane {
                 tabs,
-                active: p.tabs.active,
+                active,
                 view: view_mode_name(p.view).to_string(),
                 sort_key: sort_name(at.sort.key).to_string(),
                 sort_desc: at.sort.descending,
@@ -10315,7 +10324,11 @@ impl App {
             let (folder, elapsed) = {
                 let p = &mut self.panes[i];
                 p.tabs = Tabs { tabs, active };
-                p.view = view;
+                if p.view != view {
+                    p.view = view;
+                    p.miller.clear();
+                    p.miller_active = 0;
+                }
                 p.list.sort = sort;
                 (p.tabs.active().folder.clone().unwrap_or_default(), true)
             };
@@ -10377,7 +10390,7 @@ impl App {
         if src.is_empty() {
             return ("Convert: enter a source file.".into(), None);
         }
-        let mut fmt = fmt.trim().trim_start_matches('.').to_ascii_lowercase();
+        let fmt = fmt.trim().trim_start_matches('.').to_ascii_lowercase();
         if fmt.is_empty() {
             return ("Convert: enter an output format.".into(), None);
         }
@@ -10387,9 +10400,6 @@ impl App {
         } else {
             Path::new(dest.trim()).to_path_buf()
         };
-        if fmt.is_empty() {
-            fmt = dest_path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        }
         match extras::convert_file(source, &dest_path, &fmt) {
             Ok(msg) => (format!("Converted: {msg}"), Some(dest_path.to_string_lossy().into_owned())),
             Err(e) => (format!("Convert: {e}"), None),
@@ -11797,7 +11807,7 @@ impl App {
                             _ => Some(0),
                         };
                     }
-                } else if matches!(self.ui3.panel_kind(), Some(PanelKind::MapNetwork | PanelKind::Tags | PanelKind::Workspaces | PanelKind::Convert | PanelKind::ZipEdit | PanelKind::Unc)) {
+                } else if self.ui3.panel_kind().map_or(false, panel_has_inputs) {
                     if let Some(p) = self.ui3.panel.as_mut() {
                         let n = p.inputs.len().max(1);
                         p.focus_row = Some(match p.focus_row {
