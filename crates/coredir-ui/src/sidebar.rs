@@ -113,6 +113,22 @@ impl Sidebar {
 pub enum SidebarRowKind {
     /// "Home": opens the Home panel (Quick Access pins and recent folders).
     Home,
+    /// "Shelf": opens the Shelf panel (staged files).
+    Shelf,
+    /// "Tags": opens the Tags panel.
+    Tags,
+    /// "Workspaces": opens the Workspaces panel.
+    Workspaces,
+    /// "Convert file...": opens the built-in converter panel.
+    Convert,
+    /// "Group by...": opens the Group by summary panel.
+    GroupBy,
+    /// "Edit ZIP...": opens the ZIP archive editor panel.
+    ZipEdit,
+    /// "Network tree...": opens the Network tree panel.
+    NetworkTree,
+    /// "Shell folders...": opens the shell namespace launcher.
+    ShellFolders,
     HeaderQuickAccess,
     Pin(usize),
     /// "Libraries" header shown when known folders exist.

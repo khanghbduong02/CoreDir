@@ -358,6 +358,14 @@ pub fn sidebar_rows(rect: Rect, sb: &Sidebar) -> Vec<SidebarRow> {
         y += SIDEBAR_ROW_H;
     };
     add(8.0, SidebarRowKind::Home, "Home".to_string(), String::new());
+    add(8.0, SidebarRowKind::Shelf, "Shelf".to_string(), String::new());
+    add(8.0, SidebarRowKind::Tags, "Tags".to_string(), String::new());
+    add(8.0, SidebarRowKind::Workspaces, "Workspaces".to_string(), String::new());
+    add(8.0, SidebarRowKind::Convert, "Convert file...".to_string(), String::new());
+    add(8.0, SidebarRowKind::GroupBy, "Group by...".to_string(), String::new());
+    add(8.0, SidebarRowKind::ZipEdit, "Edit ZIP...".to_string(), String::new());
+    add(8.0, SidebarRowKind::NetworkTree, "Network tree...".to_string(), String::new());
+    add(8.0, SidebarRowKind::ShellFolders, "Shell folders...".to_string(), String::new());
     add(10.0, SidebarRowKind::HeaderQuickAccess, "Quick Access".to_string(), String::new());
     let pins = sb.all_pins();
     for (i, pin) in pins.iter().enumerate() {
@@ -617,6 +625,14 @@ mod tests {
             kinds,
             vec![
                 SidebarRowKind::Home,
+                SidebarRowKind::Shelf,
+                SidebarRowKind::Tags,
+                SidebarRowKind::Workspaces,
+                SidebarRowKind::Convert,
+                SidebarRowKind::GroupBy,
+                SidebarRowKind::ZipEdit,
+                SidebarRowKind::NetworkTree,
+                SidebarRowKind::ShellFolders,
                 SidebarRowKind::HeaderQuickAccess,
                 SidebarRowKind::Pin(0),
                 SidebarRowKind::HeaderLibraries,
@@ -633,9 +649,9 @@ mod tests {
                 SidebarRowKind::VaultHeader,
             ]
         );
-        assert_eq!(rows[5].label, "\u{25BE} This PC");
-        assert_eq!(rows[6].detail, "100 GB free");
-        let hit = sidebar_hit(&rows, 20.0, rows[6].rect.t + 4.0);
+        assert_eq!(rows[13].label, "\u{25BE} This PC");
+        assert_eq!(rows[14].detail, "100 GB free");
+        let hit = sidebar_hit(&rows, 20.0, rows[14].rect.t + 4.0);
         assert_eq!(hit, Some(SidebarRowKind::Drive(0)));
         assert_eq!(sidebar_hit(&rows, 20.0, rows[0].rect.t + 4.0), Some(SidebarRowKind::Home));
         assert_eq!(sidebar_hit(&rows, 20.0, r.b - 2.0), None);
@@ -647,6 +663,14 @@ mod tests {
             kinds,
             vec![
                 SidebarRowKind::Home,
+                SidebarRowKind::Shelf,
+                SidebarRowKind::Tags,
+                SidebarRowKind::Workspaces,
+                SidebarRowKind::Convert,
+                SidebarRowKind::GroupBy,
+                SidebarRowKind::ZipEdit,
+                SidebarRowKind::NetworkTree,
+                SidebarRowKind::ShellFolders,
                 SidebarRowKind::HeaderQuickAccess,
                 SidebarRowKind::Pin(0),
                 SidebarRowKind::HeaderLibraries,
@@ -661,6 +685,6 @@ mod tests {
                 SidebarRowKind::VaultHeader,
             ]
         );
-        assert_eq!(rows[5].label, "\u{25B8} This PC");
+        assert_eq!(rows[13].label, "\u{25B8} This PC");
     }
 }

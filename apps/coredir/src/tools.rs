@@ -485,7 +485,7 @@ const ZIP_FAST_MAX_TOTAL: u64 = 256 * 1024 * 1024;
 const ZIP_FAST_MAX_ENTRIES: usize = 60_000;
 /// Deflate level of the parallel writer: smaller archives than level 1 at
 /// much lower wall time (one file per worker).
-const ZIP_FAST_LEVEL: u32 = 6;
+const ZIP_FAST_LEVEL: u32 = 5;
 const ZIP_ATTR_FILE: u32 = 0o100644 << 16;
 const ZIP_ATTR_DIR: u32 = 0o040755 << 16;
 

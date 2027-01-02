@@ -14,6 +14,7 @@
 //! run on an I/O completion port worker pool.
 
 mod app;
+mod extras;
 mod instance;
 mod phase3;
 mod preview;

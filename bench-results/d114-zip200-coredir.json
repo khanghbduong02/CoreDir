@@ -1,0 +1,104 @@
+{
+  "generated": "2027-01-02T02:29:59.015Z",
+  "runs": 5,
+  "compress": [
+    {
+      "run": 1,
+      "op_ms": 72.21,
+      "zip_bytes": 12545689,
+      "ok": true
+    },
+    {
+      "run": 2,
+      "op_ms": 66.16,
+      "zip_bytes": 12545689,
+      "ok": true
+    },
+    {
+      "run": 3,
+      "op_ms": 66.01,
+      "zip_bytes": 12545689,
+      "ok": true
+    },
+    {
+      "run": 4,
+      "op_ms": 64.56,
+      "zip_bytes": 12545689,
+      "ok": true
+    },
+    {
+      "run": 5,
+      "op_ms": 64.8,
+      "zip_bytes": 12545689,
+      "ok": true
+    }
+  ],
+  "extract": [
+    {
+      "run": 1,
+      "ms": 111.16,
+      "helper_ms": 110.94,
+      "files": 200,
+      "bytes": 18440560,
+      "disk_files": 200,
+      "disk_bytes": 18440560,
+      "part_files": 0,
+      "ok": true
+    },
+    {
+      "run": 2,
+      "ms": 118.07,
+      "helper_ms": 117.88,
+      "files": 200,
+      "bytes": 18440560,
+      "disk_files": 200,
+      "disk_bytes": 18440560,
+      "part_files": 0,
+      "ok": true
+    },
+    {
+      "run": 3,
+      "ms": 110.93,
+      "helper_ms": 110.76,
+      "files": 200,
+      "bytes": 18440560,
+      "disk_files": 200,
+      "disk_bytes": 18440560,
+      "part_files": 0,
+      "ok": true
+    },
+    {
+      "run": 4,
+      "ms": 113.47,
+      "helper_ms": 113.29,
+      "files": 200,
+      "bytes": 18440560,
+      "disk_files": 200,
+      "disk_bytes": 18440560,
+      "part_files": 0,
+      "ok": true
+    },
+    {
+      "run": 5,
+      "ms": 111.93,
+      "helper_ms": 111.75,
+      "files": 200,
+      "bytes": 18440560,
+      "disk_files": 200,
+      "disk_bytes": 18440560,
+      "part_files": 0,
+      "ok": true
+    }
+  ],
+  "sevenZipTestCode": 0,
+  "sevenZipTestOut": [
+    "Files: 200",
+    "Size:       18440560",
+    "Compressed: 12545689"
+  ],
+  "medians": {
+    "compress_ms": 66.01,
+    "zip_bytes": 12545689,
+    "extract_ms": 111.93
+  }
+}

@@ -763,6 +763,444 @@ fn tar_read_error(e: io::Error, cancel: &AtomicBool, files: u64, bytes: u64) -> 
     }
 }
 
+/// One file of the raw ZIP extraction path.
+struct RawZipFile {
+    name: String,
+    final_path: PathBuf,
+    temp_path: PathBuf,
+    offset: u64,
+    csize: u64,
+    usize_size: u64,
+    crc: u32,
+    method: u16,
+}
+
+struct ZipCdEntry {
+    name: String,
+    is_dir: bool,
+    is_link: bool,
+    size: u64,
+    csize: u64,
+    offset: u64,
+    crc: u32,
+    method: u16,
+    flags: u16,
+}
+
+/// Central-directory entries of a plain single-disk ZIP (no ZIP64). Returns
+/// `None` for anything unusual so the caller falls back to the zip crate /
+/// `rarchive` path.
+fn zip_cd_entries(archive: &str) -> Option<Vec<ZipCdEntry>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = File::open(archive).ok()?;
+    let len = f.seek(SeekFrom::End(0)).ok()?;
+    if len < 22 {
+        return None;
+    }
+    let tail_len = len.min(22 + 0xFFFF + 20);
+    let mut tail = vec![0u8; tail_len as usize];
+    f.seek(SeekFrom::Start(len - tail_len)).ok()?;
+    f.read_exact(&mut tail).ok()?;
+    let at = (0..tail.len().saturating_sub(21)).rev().find(|&i| {
+        zip_u32(&tail, i) == 0x0605_4b50 && i + 22 + zip_u16(&tail, i + 20) as usize <= tail.len()
+    })?;
+    let e = &tail[at..];
+    if at >= 20 && zip_u32(&tail, at - 20) == 0x0706_4b50 {
+        return None;
+    }
+    if zip_u16(e, 4) != 0 || zip_u16(e, 6) != 0 {
+        return None;
+    }
+    let count = zip_u16(e, 10) as usize;
+    if count == 0xFFFF {
+        return None;
+    }
+    let cd_size = zip_u32(e, 12) as u64;
+    let cd_offset = zip_u32(e, 16) as u64;
+    if cd_size == 0xFFFF_FFFF || cd_offset == 0xFFFF_FFFF {
+        return None;
+    }
+    let eocd_pos = len - tail_len + at as u64;
+    let shift = eocd_pos.checked_sub(cd_offset + cd_size).unwrap_or(0);
+    let start = cd_offset + shift;
+    if cd_size > len || count > (cd_size as usize) / 46 + 1 || start.checked_add(cd_size)? > len {
+        return None;
+    }
+    let mut cd = vec![0u8; cd_size as usize];
+    f.seek(SeekFrom::Start(start)).ok()?;
+    f.read_exact(&mut cd).ok()?;
+    let mut out = Vec::with_capacity(count);
+    let mut i = 0usize;
+    while i + 46 <= cd.len() && zip_u32(&cd, i) == 0x0201_4b50 {
+        let h = &cd[i..];
+        let made_by = zip_u16(h, 4);
+        let flags = zip_u16(h, 8);
+        let method = zip_u16(h, 10);
+        let crc = zip_u32(h, 16);
+        let csize = zip_u32(h, 20) as u64;
+        let size = zip_u32(h, 24) as u64;
+        let nlen = zip_u16(h, 28) as usize;
+        let xlen = zip_u16(h, 30) as usize;
+        let clen = zip_u16(h, 32) as usize;
+        let disk = zip_u16(h, 34);
+        let external = zip_u32(h, 38);
+        let offset = zip_u32(h, 42) as u64;
+        let rec = 46 + nlen + xlen + clen;
+        if i + rec > cd.len() {
+            return None;
+        }
+        if csize == 0xFFFF_FFFF || size == 0xFFFF_FFFF || offset == 0xFFFF_FFFF || disk != 0 {
+            return None;
+        }
+        let raw_name = &h[46..46 + nlen];
+        let extra = &h[46 + nlen..46 + nlen + xlen];
+        let mut unicode_name: Option<String> = None;
+        let mut x = 0usize;
+        while x + 4 <= extra.len() {
+            let (id, n) = (zip_u16(extra, x), zip_u16(extra, x + 2) as usize);
+            let d = &extra[x + 4..(x + 4 + n).min(extra.len())];
+            if id == 0x7075 && d.len() > 5 && d[0] == 1 && zip_u32(d, 1) == crc32fast::hash(raw_name) {
+                unicode_name = std::str::from_utf8(&d[5..]).ok().map(str::to_string);
+            }
+            x += 4 + n;
+        }
+        let utf8 = flags & 0x800 != 0;
+        let name = match unicode_name {
+            Some(n) => n,
+            None => match std::str::from_utf8(raw_name) {
+                Ok(s) => s.to_string(),
+                Err(_) if utf8 => String::from_utf8_lossy(raw_name).into_owned(),
+                Err(_) => return None,
+            },
+        };
+        let host = made_by >> 8;
+        let unix_mode = external >> 16;
+        let is_dir = name.ends_with('/')
+            || name.ends_with('\\')
+            || (host == 0 && external & 0x10 != 0)
+            || (host == 3 && unix_mode & 0o170000 == 0o040000);
+        let is_link = host == 3 && unix_mode & 0o170000 == 0o120000;
+        let mut name = name.replace('\\', "/");
+        if is_dir {
+            while name.ends_with('/') {
+                name.pop();
+            }
+        }
+        out.push(ZipCdEntry { name, is_dir, is_link, size, csize, offset, crc, method, flags });
+        i += rec;
+    }
+    if i != cd.len() || out.len() != count {
+        return None;
+    }
+    Some(out)
+}
+
+/// Fast ZIP extraction without reopening the archive per worker: read the
+/// central directory once, then each worker seeks and inflates its entries
+/// with flate2 and checks the CRC-32 itself. Returns `Ok(None)` when the
+/// archive needs the zip-crate/`rarchive` path.
+fn extract_zip_fast_raw(
+    archive: &str,
+    dest: &Path,
+    wanted: Option<&dyn Fn(&str, bool) -> bool>,
+    password: Option<&str>,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(&ExtractProgress),
+) -> Result<Option<ExtractReport>, String> {
+    use std::io::{BufReader, Read, Seek, SeekFrom};
+    use std::sync::atomic::{AtomicU64, AtomicUsize};
+    use std::sync::Mutex;
+    if password.is_some() {
+        return Ok(None);
+    }
+    let Some(entries) = zip_cd_entries(archive) else {
+        return Ok(None);
+    };
+    let archive_len = File::open(archive).and_then(|f| f.metadata()).map(|m| m.len()).unwrap_or(0);
+    if archive_len == 0 {
+        return Ok(None);
+    }
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut files: Vec<RawZipFile> = Vec::new();
+    let mut seen_files: HashSet<String> = HashSet::new();
+    let mut files_total = 0u64;
+    let mut bytes_total = 0u64;
+    for e in entries {
+        if e.flags & 1 != 0 || e.flags & 0x40 != 0 {
+            return Ok(None);
+        }
+        if e.method != 0 && e.method != 8 {
+            return Ok(None);
+        }
+        if e.is_link {
+            continue;
+        }
+        let name = normalize_entry(&e.name);
+        if name.is_empty() {
+            continue;
+        }
+        if e.is_dir {
+            if wanted.map_or(true, |w| w(&name, true)) {
+                let rel = safe_rel_path(&name)?;
+                dirs.push(dest.join(rel));
+            }
+            continue;
+        }
+        if unsafe_entry_name(&name) {
+            return Err(format!("Unsafe path in archive: {name}"));
+        }
+        if !wanted.map_or(true, |w| w(&name, false)) {
+            continue;
+        }
+        let rel = safe_rel_path(&name)?;
+        let key = rel.to_string_lossy().replace('/', "\\").to_lowercase();
+        if !seen_files.insert(key) {
+            // Duplicate or case-colliding file names share one destination; the
+            // sequential rarchive path writes them in entry order (last wins).
+            return Ok(None);
+        }
+        let final_path = dest.join(rel);
+        let temp_path = tmp_path_for(&final_path);
+        files_total += 1;
+        bytes_total += e.size;
+        files.push(RawZipFile {
+            name,
+            final_path,
+            temp_path,
+            offset: e.offset,
+            csize: e.csize,
+            usize_size: e.size,
+            crc: e.crc,
+            method: e.method,
+        });
+    }
+    for d in &dirs {
+        std::fs::create_dir_all(d).map_err(|e| format!("Cannot create folder: {e}"))?;
+    }
+    let mut parents: HashSet<PathBuf> = HashSet::new();
+    for it in &files {
+        if let Some(p) = it.final_path.parent() {
+            parents.insert(p.to_path_buf());
+        }
+    }
+    for p in &parents {
+        std::fs::create_dir_all(p).map_err(|e| format!("Cannot create folder: {e}"))?;
+    }
+    let done_files = AtomicU64::new(0);
+    let done_bytes = AtomicU64::new(0);
+    let current_idx = AtomicUsize::new(0);
+    let first_err: Mutex<Option<String>> = Mutex::new(None);
+    if !files.is_empty() && !cancel.load(Ordering::Relaxed) {
+        let next = AtomicUsize::new(0);
+        let stop = AtomicBool::new(false);
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 16).min(files.len());
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                let tx = tx.clone();
+                let next = &next;
+                let stop = &stop;
+                let done_files = &done_files;
+                let done_bytes = &done_bytes;
+                let current_idx = &current_idx;
+                let first_err = &first_err;
+                let files = &files;
+                scope.spawn(move || {
+                    let _tx = tx;
+                    let set_err = |msg: String| {
+                        let mut g = first_err.lock().unwrap();
+                        if g.is_none() {
+                            *g = Some(msg);
+                        }
+                        stop.store(true, Ordering::Relaxed);
+                    };
+                    let mut handle = match File::open(archive) {
+                        Ok(f) => f,
+                        Err(_) => {
+                            set_err("Cannot read archive".into());
+                            return;
+                        }
+                    };
+                    let mut buf = vec![0u8; 256 * 1024];
+                    loop {
+                        if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= files.len() {
+                            break;
+                        }
+                        let it = &files[i];
+                        current_idx.store(i, Ordering::Relaxed);
+                        let mut ok = true;
+                        let mut canceled_run = false;
+                        match handle.seek(SeekFrom::Start(it.offset)).and_then(|_| handle.read_exact(&mut buf[..30]).map(|_| ())) {
+                            Ok(()) => {}
+                            Err(e) => {
+                                set_err(format!("Damaged archive: {e}"));
+                                break;
+                            }
+                        }
+                        if u32::from_le_bytes(buf[0..4].try_into().unwrap()) != 0x0403_4b50 {
+                            set_err(format!("Damaged archive: bad local header in {}", it.name));
+                            break;
+                        }
+                        let nlen = u16::from_le_bytes([buf[26], buf[27]]) as u64;
+                        let xlen = u16::from_le_bytes([buf[28], buf[29]]) as u64;
+                        let data_start = it.offset + 30 + nlen + xlen;
+                        if data_start.checked_add(it.csize).map_or(true, |end| end > archive_len) {
+                            set_err(format!("Damaged archive: bad data offset in {}", it.name));
+                            break;
+                        }
+                        let mut out = match File::create(&it.temp_path) {
+                            Ok(f) => f,
+                            Err(e) => {
+                                set_err(format!("Cannot write file: {e}"));
+                                break;
+                            }
+                        };
+                        if let Err(e) = handle.seek(SeekFrom::Start(data_start)) {
+                            set_err(format!("Damaged archive: {e}"));
+                            ok = false;
+                        }
+                        let mut written = 0u64;
+                        let mut hasher = crc32fast::Hasher::new();
+                        if ok {
+                            match it.method {
+                                0 => {
+                                    let mut left = it.csize;
+                                    while left > 0 {
+                                        if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
+                                            ok = false;
+                                            canceled_run = cancel.load(Ordering::Relaxed);
+                                            break;
+                                        }
+                                        let want = left.min(buf.len() as u64) as usize;
+                                        match handle.read(&mut buf[..want]) {
+                                            Ok(0) => {
+                                                set_err(format!("Damaged archive: unexpected end of file in {}", it.name));
+                                                ok = false;
+                                                break;
+                                            }
+                                            Ok(n) => {
+                                                if let Err(e) = out.write_all(&buf[..n]) {
+                                                    set_err(format!("Cannot write file: {e}"));
+                                                    ok = false;
+                                                    break;
+                                                }
+                                                hasher.update(&buf[..n]);
+                                                written += n as u64;
+                                                left -= n as u64;
+                                                done_bytes.fetch_add(n as u64, Ordering::Relaxed);
+                                            }
+                                            Err(e) => {
+                                                set_err(format!("Damaged archive: {e}"));
+                                                ok = false;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                8 => {
+                                    let take = (&mut handle).take(it.csize);
+                                    let mut dec = flate2::bufread::DeflateDecoder::new(BufReader::with_capacity(64 * 1024, take));
+                                    loop {
+                                        if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
+                                            ok = false;
+                                            canceled_run = cancel.load(Ordering::Relaxed);
+                                            break;
+                                        }
+                                        match dec.read(&mut buf) {
+                                            Ok(0) => break,
+                                            Ok(n) => {
+                                                if let Err(e) = out.write_all(&buf[..n]) {
+                                                    set_err(format!("Cannot write file: {e}"));
+                                                    ok = false;
+                                                    break;
+                                                }
+                                                hasher.update(&buf[..n]);
+                                                written += n as u64;
+                                                done_bytes.fetch_add(n as u64, Ordering::Relaxed);
+                                            }
+                                            Err(e) => {
+                                                set_err(format!("Damaged archive: {e}"));
+                                                ok = false;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        if ok && written != it.usize_size {
+                            set_err(format!("Damaged archive: size mismatch in {}", it.name));
+                            ok = false;
+                        }
+                        if ok && hasher.finalize() != it.crc {
+                            set_err(format!("Damaged archive: checksum mismatch in {}", it.name));
+                            ok = false;
+                        }
+                        let _ = canceled_run;
+                        drop(out);
+                        if ok && !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
+                            match std::fs::rename(&it.temp_path, &it.final_path) {
+                                Ok(()) => {
+                                    done_files.fetch_add(1, Ordering::Relaxed);
+                                }
+                                Err(e) => {
+                                    set_err(format!("Cannot finish file: {e}"));
+                                    ok = false;
+                                }
+                            }
+                        }
+                        if !ok || stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
+                            let _ = std::fs::remove_file(&it.temp_path);
+                        }
+                    }
+                });
+            }
+            drop(tx);
+            let mut last_emit = Instant::now();
+            loop {
+                match rx.recv_timeout(std::time::Duration::from_millis(30)) {
+                    Ok(()) => {}
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        if last_emit.elapsed().as_millis() >= 100 {
+                            last_emit = Instant::now();
+                            let cur = files.get(current_idx.load(Ordering::Relaxed)).map(|f| f.name.clone()).unwrap_or_default();
+                            progress(&ExtractProgress {
+                                files_total,
+                                bytes_total,
+                                files_done: done_files.load(Ordering::Relaxed),
+                                bytes_done: done_bytes.load(Ordering::Relaxed).min(bytes_total),
+                                current: cur,
+                            });
+                        }
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            }
+        });
+    }
+    let files_done = done_files.load(Ordering::Relaxed);
+    let bytes_done = done_bytes.load(Ordering::Relaxed);
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(Some(ExtractReport { files: files_done, bytes: bytes_done, canceled: true }));
+    }
+    if let Some(e) = first_err.lock().unwrap().take() {
+        return Err(e);
+    }
+    progress(&ExtractProgress {
+        files_total,
+        bytes_total,
+        files_done: files_total,
+        bytes_done: bytes_total,
+        current: files.get(current_idx.load(Ordering::Relaxed)).map(|f| f.name.clone()).unwrap_or_default(),
+    });
+    Ok(Some(ExtractReport { files: files_done, bytes: bytes_done, canceled: false }))
+}
+
 /// One file of a plain ZIP extraction (parallel path).
 struct ZipFastFile {
     idx: usize,
@@ -776,6 +1214,20 @@ struct ZipFastFile {
 /// archive needs the `rarchive` path (encrypted, other compression method or
 /// unreadable central directory), before anything is written.
 fn extract_zip_fast(
+    archive: &str,
+    dest: &Path,
+    wanted: Option<&dyn Fn(&str, bool) -> bool>,
+    password: Option<&str>,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(&ExtractProgress),
+) -> Result<Option<ExtractReport>, String> {
+    if let Some(report) = extract_zip_fast_raw(archive, dest, wanted, password, cancel, progress)? {
+        return Ok(Some(report));
+    }
+    extract_zip_fast_crate(archive, dest, wanted, password, cancel, progress)
+}
+
+fn extract_zip_fast_crate(
     archive: &str,
     dest: &Path,
     wanted: Option<&dyn Fn(&str, bool) -> bool>,

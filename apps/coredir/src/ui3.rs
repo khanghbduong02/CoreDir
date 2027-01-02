@@ -53,6 +53,24 @@ pub enum PanelKind {
     ControlPanel,
     /// In-app Properties panel: details, folder size, SHA-256, unblock.
     Properties,
+    /// Tags for the selected items (D-114).
+    Tags,
+    /// Saved tab and pane layouts (D-114).
+    Workspaces,
+    /// Staged files for a copy or move (D-114).
+    Shelf,
+    /// Built-in file converter (D-114).
+    Convert,
+    /// Folder summary grouped by type, date, size or first letter (D-114).
+    GroupBy,
+    /// Add files to or delete entries from a ZIP archive (D-114).
+    ZipEdit,
+    /// Network tree (containers and shares) (D-114).
+    Network,
+    /// UNC share credentials panel (D-114).
+    Unc,
+    /// Shell namespace launcher (D-114).
+    ShellFolders,
 }
 
 impl PanelKind {
@@ -70,6 +88,15 @@ impl PanelKind {
             "mapnetwork" | "map-network" | "mapdrive" | "networkdrive" => Some(PanelKind::MapNetwork),
             "controlpanel" | "control-panel" | "control" => Some(PanelKind::ControlPanel),
             "properties" | "property" | "props" => Some(PanelKind::Properties),
+            "tags" | "tag" => Some(PanelKind::Tags),
+            "workspaces" | "workspace" => Some(PanelKind::Workspaces),
+            "shelf" | "staging" => Some(PanelKind::Shelf),
+            "convert" | "converter" => Some(PanelKind::Convert),
+            "groupby" | "group-by" | "group" | "groups" => Some(PanelKind::GroupBy),
+            "zipedit" | "zip-edit" | "archiveedit" | "archive-edit" => Some(PanelKind::ZipEdit),
+            "networktree" | "network-tree" | "nettree" | "network-panel" => Some(PanelKind::Network),
+            "unc" | "sharelogin" | "unc-connect" => Some(PanelKind::Unc),
+            "shellfolders" | "shell-folders" | "namespaces" | "shell" => Some(PanelKind::ShellFolders),
             _ => None,
         }
     }
@@ -90,6 +117,15 @@ impl PanelKind {
             PanelKind::MapNetwork => "mapnetwork",
             PanelKind::ControlPanel => "controlpanel",
             PanelKind::Properties => "properties",
+            PanelKind::Tags => "tags",
+            PanelKind::Workspaces => "workspaces",
+            PanelKind::Shelf => "shelf",
+            PanelKind::Convert => "convert",
+            PanelKind::GroupBy => "groupby",
+            PanelKind::ZipEdit => "zipedit",
+            PanelKind::Network => "networktree",
+            PanelKind::Unc => "unc",
+            PanelKind::ShellFolders => "shellfolders",
         }
     }
 }
@@ -238,6 +274,12 @@ pub struct Panel {
     /// Properties panel: target path and label/value rows.
     pub prop_path: String,
     pub prop_rows: Vec<(String, String)>,
+    /// Rows of the Tags, Workspaces, Shelf, GroupBy, ZipEdit, Network and
+    /// ShellFolders panels (label, detail).
+    pub extra_rows: Vec<(String, String)>,
+    /// Context path (archive, UNC share) and mode/kind of an extra panel.
+    pub extra_path: String,
+    pub extra_mode: String,
 }
 
 impl Panel {
@@ -267,6 +309,9 @@ impl Panel {
             progress_canceling: false,
             prop_path: String::new(),
             prop_rows: Vec::new(),
+            extra_rows: Vec::new(),
+            extra_path: String::new(),
+            extra_mode: String::new(),
         }
     }
 
@@ -297,6 +342,9 @@ impl Panel {
             progress_canceling: false,
             prop_path: String::new(),
             prop_rows: Vec::new(),
+            extra_rows: Vec::new(),
+            extra_path: String::new(),
+            extra_mode: String::new(),
         }
     }
 
@@ -326,6 +374,9 @@ impl Panel {
             progress_canceling: false,
             prop_path: String::new(),
             prop_rows: Vec::new(),
+            extra_rows: Vec::new(),
+            extra_path: String::new(),
+            extra_mode: String::new(),
         }
     }
 }
@@ -1478,6 +1529,144 @@ impl Ui3 {
                     footer: "Windows Properties opens the system dialog · Copy path copies the full path · Unblock removes the download mark · Esc: close".into(),
                 })
             }
+            PanelKind::Tags | PanelKind::Workspaces | PanelKind::Shelf | PanelKind::Convert | PanelKind::GroupBy | PanelKind::ZipEdit | PanelKind::Network | PanelKind::Unc | PanelKind::ShellFolders => {
+                let (title, subtitle, buttons, input_labels, footer): (&str, String, Vec<PanelButton>, Vec<&str>, &str) = match p.kind {
+                    PanelKind::Tags => (
+                        "Tags",
+                        "Tags for the selected files and folders".into(),
+                        vec![
+                            PanelButton { label: "Add".into(), primary: true },
+                            PanelButton { label: "Remove".into(), primary: false },
+                            PanelButton { label: "Clear".into(), primary: false },
+                            PanelButton { label: "Close".into(), primary: false },
+                        ],
+                        vec!["Tags (comma separated)"],
+                        "Add: add these tags to the selection · Remove: remove them · Clear: remove all tags",
+                    ),
+                    PanelKind::Workspaces => (
+                        "Workspaces",
+                        "Saved tabs, folders, views and sort order".into(),
+                        vec![
+                            PanelButton { label: "Save".into(), primary: true },
+                            PanelButton { label: "Open".into(), primary: false },
+                            PanelButton { label: "Delete".into(), primary: false },
+                            PanelButton { label: "Close".into(), primary: false },
+                        ],
+                        vec!["Workspace name"],
+                        "Save stores the current tabs and panes · Open restores the selected workspace",
+                    ),
+                    PanelKind::Shelf => (
+                        "Shelf",
+                        "Staged files for a later copy or move".into(),
+                        vec![
+                            PanelButton { label: "Add selected".into(), primary: true },
+                            PanelButton { label: "Copy here".into(), primary: false },
+                            PanelButton { label: "Move here".into(), primary: false },
+                            PanelButton { label: "Remove".into(), primary: false },
+                            PanelButton { label: "Clear".into(), primary: false },
+                            PanelButton { label: "Close".into(), primary: false },
+                        ],
+                        Vec::new(),
+                        "Add selected stages files · Copy here / Move here puts them in the current folder",
+                    ),
+                    PanelKind::Convert => (
+                        "Convert file",
+                        format!("Built-in formats: {}", crate::extras::supported_formats().join(", ")),
+                        vec![
+                            PanelButton { label: "Convert".into(), primary: true },
+                            PanelButton { label: "Close".into(), primary: false },
+                        ],
+                        vec!["Source file", "Output format", "Output file (blank = beside source)"],
+                        "Images convert through the built-in image library · text: txt, md, html",
+                    ),
+                    PanelKind::GroupBy => (
+                        "Group by",
+                        format!("Current folder grouped by {}", if p.extra_mode.is_empty() { "type" } else { &p.extra_mode }),
+                        vec![
+                            PanelButton { label: "By type".into(), primary: false },
+                            PanelButton { label: "By date".into(), primary: false },
+                            PanelButton { label: "By size".into(), primary: false },
+                            PanelButton { label: "By first letter".into(), primary: false },
+                            PanelButton { label: "Close".into(), primary: false },
+                        ],
+                        Vec::new(),
+                        "Click a grouping to recount the current folder · Esc: close",
+                    ),
+                    PanelKind::ZipEdit => (
+                        "Edit archive",
+                        if p.extra_path.is_empty() { "Open a ZIP archive first".into() } else { p.extra_path.clone() },
+                        vec![
+                            PanelButton { label: "Add".into(), primary: true },
+                            PanelButton { label: "Delete selected".into(), primary: false },
+                            PanelButton { label: "Refresh".into(), primary: false },
+                            PanelButton { label: "Close".into(), primary: false },
+                        ],
+                        vec!["Local file or folder to add", "Entry name (blank = file name)"],
+                        "Add writes a new archive copy with the item · Delete selected removes the selected entry",
+                    ),
+                    PanelKind::Network => (
+                        "Network",
+                        "Containers and shares listed by Windows".into(),
+                        vec![
+                            PanelButton { label: "Open".into(), primary: true },
+                            PanelButton { label: "UNC connect...".into(), primary: false },
+                            PanelButton { label: "Refresh".into(), primary: false },
+                            PanelButton { label: "Close".into(), primary: false },
+                        ],
+                        Vec::new(),
+                        "Up/Down: select · Enter: open the share · UNC connect saves credentials for a network share path",
+                    ),
+                    PanelKind::Unc => (
+                        "Connect to network share",
+                        "Save SMB credentials for a UNC path (no drive letter)".into(),
+                        vec![
+                            PanelButton { label: "Connect".into(), primary: true },
+                            PanelButton { label: "Close".into(), primary: false },
+                        ],
+                        vec!["Share path (like //server/share)", "User name (optional)", "Password (optional)"],
+                        "Tab: next field · Enter: next field / Connect · password is used once and not stored",
+                    ),
+                    PanelKind::ShellFolders | _ => (
+                        "Shell folders",
+                        "Open Windows shell namespaces".into(),
+                        vec![
+                            PanelButton { label: "Open".into(), primary: true },
+                            PanelButton { label: "Close".into(), primary: false },
+                        ],
+                        Vec::new(),
+                        "Enter opens the selected shell folder · Esc: close",
+                    ),
+                };
+                let rows: Vec<PanelRow> = if p.extra_rows.is_empty() {
+                    vec![PanelRow { label: "No rows.".into(), detail: String::new(), selected: false, header: true }]
+                } else {
+                    p.extra_rows
+                        .iter()
+                        .enumerate()
+                        .map(|(i, (label, detail))| PanelRow { label: label.clone(), detail: detail.clone(), selected: i == p.sel, header: false })
+                        .collect()
+                };
+                let inputs: Vec<PanelInput> = input_labels
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| PanelInput {
+                        label: (*l).to_string(),
+                        text: p.inputs.get(i).map(|e| e.text().to_string()).unwrap_or_default(),
+                        focused: p.focus_row == Some(i),
+                    })
+                    .collect();
+                Some(PanelView {
+                    progress: None,
+                    kind: p.kind,
+                    title: title.into(),
+                    subtitle,
+                    rows,
+                    buttons,
+                    inputs,
+                    message: if p.message.is_empty() { None } else { Some(p.message.clone()) },
+                    footer: footer.into(),
+                })
+            }
             PanelKind::ControlPanel => {
                 let rows: Vec<PanelRow> = CONTROL_ITEMS
                     .iter()
@@ -1570,7 +1759,7 @@ impl Ui3 {
             .iter()
             .enumerate()
             .map(|(i, e)| {
-                if p.kind == PanelKind::MapNetwork && i == 3 {
+                if (p.kind == PanelKind::MapNetwork && i == 3) || (p.kind == PanelKind::Unc && i == 2) {
                     if e.text().is_empty() { String::new() } else { "********".to_string() }
                 } else {
                     e.text().to_string()

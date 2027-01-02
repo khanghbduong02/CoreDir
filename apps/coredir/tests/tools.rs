@@ -832,3 +832,170 @@ fn properties_panel_details_hash_copy_and_unblock() {
     let st = h.cmd("PANELCLICK 3");
     assert!(st["panel"].is_null(), "Close should close the Properties panel: {st}");
 }
+
+#[test]
+fn d114_tags_shelf_workspaces_convert_group_zip_network() {
+    let rows_of = |st: &Value| -> Vec<String> {
+        st["panel"]["rows"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()).unwrap_or_default()
+    };
+    let details_of = |st: &Value| -> Vec<String> {
+        st["panel"]["details"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()).unwrap_or_default()
+    };
+    let td = TempDir::new("d114");
+    let local = td.dir.clone();
+    let work = local.join("work");
+    let out = local.join("out");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(work.join("alpha.txt"), b"hello alpha\n").unwrap();
+    std::fs::write(work.join("beta.txt"), b"beta\n").unwrap();
+    std::fs::write(work.join("note.md"), b"# Title\n\nBody text.\n").unwrap();
+    std::fs::write(out.join("extra.txt"), b"new entry data\n").unwrap();
+    // A tiny PNM image for the converter.
+    std::fs::write(work.join("dot.pnm"), b"P3\n2 2\n255\n255 0 0  0 255 0  0 0 255  255 255 255\n").unwrap();
+    // A ZIP archive with one old entry for the ZIP editor.
+    let arc = work.join("arc.zip");
+    {
+        let f = std::fs::File::create(&arc).unwrap();
+        let mut zw = zip::ZipWriter::new(f);
+        let opts = zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        use std::io::Write as _;
+        zw.start_file("old.txt", opts).unwrap();
+        zw.write_all(b"old entry").unwrap();
+        zw.finish().unwrap();
+    }
+
+    let mut h = Helper::start(&local);
+    let ready = h.recv("ready");
+    assert_eq!(ready["event"].as_str(), Some("ready"), "{ready}");
+    let _ = h.open(&work);
+
+    // Sidebar rows for the new tools.
+    let st = h.status();
+    let items = st["sidebar_items"].as_array().cloned().unwrap_or_default();
+    for kind in ["shelf", "tags", "workspaces", "convert", "groupby", "zipedit", "network_tree", "shellfolders"] {
+        assert!(items.iter().any(|r| r["kind"].as_str() == Some(kind)), "sidebar row {kind} missing: {items:?}");
+    }
+
+    // --- Tags: add, list (panel + Properties), remove, clear ---
+    let _ = h.cmd("SELECT alpha.txt");
+    let st = h.cmd("TAG add work,red");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Tagged"), "TAG add: {st}");
+    let st = h.cmd("PANEL tags");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("tags"), "{st}");
+    let det = details_of(&st).join(" | ");
+    assert!(det.contains("work") && det.contains("red"), "tags panel details: {st}");
+    let st = h.cmd("PANEL properties");
+    let rows = rows_of(&st);
+    let details = details_of(&st);
+    let idx = rows.iter().position(|r| r == "Tags").unwrap_or_else(|| panic!("Tags row missing in Properties: {rows:?}"));
+    assert!(details[idx].contains("red"), "Properties tags: {details:?}");
+    let st = h.cmd("TAG remove red");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Removed"), "TAG remove: {st}");
+    let st = h.cmd("PANEL tags");
+    assert!(details_of(&st).join(" ").contains("work"), "work tag must remain: {st}");
+    let st = h.cmd("TAG clear");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Cleared"), "TAG clear: {st}");
+    let st = h.cmd("PANEL tags");
+    assert!(details_of(&st).join(" ").contains("(no tags)"), "tags must be cleared: {st}");
+
+    // --- Shelf: add selected, copy here, clear ---
+    let _ = h.cmd("SELECT beta.txt");
+    let st = h.cmd("SHELF add");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Added"), "SHELF add: {st}");
+    let st = h.cmd("PANEL shelf");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("shelf"), "{st}");
+    assert!(details_of(&st).iter().any(|d| d.ends_with("beta.txt")), "shelf rows: {st}");
+    let _ = h.open(&out);
+    let _ = h.cmd("SHELF copy");
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        if out.join("beta.txt").exists() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "Shelf copy did not create out/beta.txt");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert_eq!(std::fs::read(out.join("beta.txt")).unwrap(), b"beta\n");
+    let st = h.cmd("SHELF clear");
+    assert!(st["notice"].as_str().unwrap_or("").contains("empty"), "SHELF clear: {st}");
+
+    // --- Workspaces: save, leave, open ---
+    let _ = h.open(&work);
+    let st = h.cmd("WORKSPACE save demo");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Saved workspace"), "WORKSPACE save: {st}");
+    let st = h.cmd("PANEL workspaces");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("workspaces"), "{st}");
+    assert!(rows_of(&st).iter().any(|r| r == "demo"), "workspace row missing: {st}");
+    let _ = h.open(&out);
+    let st = h.cmd("WORKSPACE open demo");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Opened workspace"), "WORKSPACE open: {st}");
+    let st = h.wait_ready();
+    assert!(st["folder"].as_str().unwrap_or("").to_lowercase().ends_with("work"), "workspace did not restore folder: {st}");
+    let saved = std::fs::read_to_string(local.join("workspaces.json")).unwrap_or_default();
+    assert!(saved.contains("demo") && saved.contains("work"), "workspaces.json: {saved}");
+
+    // --- Group by: summary rows for the open folder ---
+    let st = h.cmd("PANEL groupby");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("groupby"), "{st}");
+    assert!(!rows_of(&st).is_empty(), "groupby rows missing: {st}");
+    let st = h.cmd("PANELCLICK 2");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("groupby"), "size grouping stays open: {st}");
+    assert!(st["panel"]["message"].as_str().unwrap_or("").contains("by size"), "size grouping message: {st}");
+
+    // --- Converter: markdown to HTML and PNM to BMP ---
+    let st = h.cmd(&format!("CONVERT {}|{}|html", work.join("note.md").display(), out.join("note.html").display()));
+    assert!(st["notice"].as_str().unwrap_or("").starts_with("Converted"), "text convert: {st}");
+    let html = std::fs::read_to_string(out.join("note.html")).unwrap_or_default();
+    assert!(html.to_lowercase().contains("<h1") && html.contains("Title"), "html output: {html}");
+    let st = h.cmd(&format!("CONVERT {}|{}|bmp", work.join("dot.pnm").display(), out.join("dot.bmp").display()));
+    assert!(st["notice"].as_str().unwrap_or("").starts_with("Converted"), "image convert: {st}");
+    let bmp = std::fs::read(out.join("dot.bmp")).unwrap();
+    assert_eq!(&bmp[..2], b"BM", "BMP signature missing");
+    let st = h.cmd("PANEL convert");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("convert"), "{st}");
+    assert_eq!(st["panel"]["fields"].as_array().map(|a| a.len()), Some(3), "convert fields: {st}");
+
+    // --- ZIP editor: add and delete via commands ---
+    let st = h.cmd(&format!("ZIPEDIT add {}|{}|new.txt", arc.display(), out.join("extra.txt").display()));
+    assert!(st["notice"].as_str().unwrap_or("").contains("Added"), "ZIPEDIT add: {st}");
+    let names = zip_names(&arc);
+    assert!(names.contains(&"new.txt".to_string()) && names.contains(&"old.txt".to_string()), "zip after add: {names:?}");
+    let st = h.cmd(&format!("ZIPEDIT del {}|old.txt", arc.display()));
+    assert!(st["notice"].as_str().unwrap_or("").contains("Deleted"), "ZIPEDIT del: {st}");
+    let names = zip_names(&arc);
+    assert!(!names.contains(&"old.txt".to_string()) && names.contains(&"new.txt".to_string()), "zip after delete: {names:?}");
+    assert_eq!(zip_names(&arc).len(), 1);
+
+    // ZIP editor panel: select archive, delete selected needs two clicks, then list is empty.
+    let _ = h.cmd("SELECT arc.zip");
+    let st = h.cmd("PANEL zipedit");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("zipedit"), "{st}");
+    assert!(rows_of(&st).iter().any(|r| r == "new.txt"), "zipedit rows: {st}");
+    let _ = h.cmd("PANELROW 0");
+    let st = h.cmd("PANELCLICK 1");
+    assert!(st["panel"]["confirm"].as_str().unwrap_or("").contains("zipdel"), "first delete click must arm confirm: {st}");
+    let st = h.cmd("PANELCLICK 1");
+    assert!(st["notice"].as_str().unwrap_or("").contains("Deleted"), "second delete click: {st}");
+    assert!(zip_names(&arc).is_empty(), "archive must be empty");
+
+    // --- Shell folders, network tree, UNC panel ---
+    let st = h.cmd("PANEL shellfolders");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("shellfolders"), "{st}");
+    assert!(rows_of(&st).len() >= 6, "shell folders list: {st}");
+    let st = h.cmd("PANEL networktree");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("networktree"), "{st}");
+    assert!(st["panel"]["rows"].is_array(), "network panel rows: {st}");
+    let st = h.cmd("PANEL unc");
+    assert_eq!(st["panel"]["kind"].as_str(), Some("unc"), "{st}");
+    assert_eq!(st["panel"]["fields"].as_array().map(|a| a.len()), Some(3), "unc fields: {st}");
+    let _ = h.cmd("PANELFIELD 0|not-a-share");
+    let _ = h.cmd("PANELFIELD 2|supersecretpw");
+    let st = h.status();
+    assert_eq!(st["panel"]["fields"][2].as_str(), Some("********"), "UNC password field must be masked: {st}");
+    let st = h.cmd("PANELCLICK 0");
+    let msg = st["panel"]["message"].as_str().unwrap_or("").to_string();
+    assert!(msg.to_lowercase().contains("share") || msg.contains("UNC"), "invalid UNC share must be refused: {st}");
+    assert!(!st.to_string().contains("supersecretpw"), "UNC password must not appear in status: {st}");
+    assert_eq!(st["panel"]["fields"][2].as_str(), Some(""), "UNC password field must be cleared after Connect: {st}");
+}

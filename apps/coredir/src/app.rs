@@ -50,12 +50,13 @@ use coredir_ui::scene::{
     SidebarRowView, SidebarView, TabView,
 };
 use coredir_ui::sidebar::{Sidebar, SidebarData, SidebarPin, SidebarRow, SidebarRowKind, SidebarVaultEntry};
+use crate::extras;
 use crate::share;
 use crate::tools;
 use coredir_ui::sys::{load_sidebar_data, process_memory};
 use coredir_ui::theme::Tokens;
 use coredir_ui::window;
-use coredir_ui::workspace::{AddressEdit, Recent, Tabs, TextEdit};
+use coredir_ui::workspace::{AddressEdit, Recent, Tab, Tabs, TextEdit};
 use std::collections::{HashMap, HashSet, VecDeque};
 use crate::ui3;
 use crate::ui3::{FollowUp, Panel, PanelKind, Ui3};
@@ -317,6 +318,15 @@ pub enum Command {
     BatchRename(String),
     /// Compress the selection (or the whole folder) to a ZIP beside it.
     Compress { selected: bool },
+    // D-114: tags, shelf, workspaces, converter, grouping, ZIP edit, network.
+    Tag(String),
+    Shelf(String),
+    Workspace(String),
+    Convert(String),
+    GroupBy(String),
+    ZipEdit(String),
+    NetTree,
+    UncCmd(String),
     /// Open the Windows Share sheet for the selected files.
     Share,
     /// Show the "Open with" dialog for the focused item.
@@ -669,6 +679,14 @@ pub fn parse_command(line: &str) -> Option<Command> {
             "all" | "folder" => Some(Command::Compress { selected: false }),
             _ => None,
         },
+        "TAG" | "TAGS" if !rest.is_empty() => Some(Command::Tag(rest.to_string())),
+        "SHELF" => Some(Command::Shelf(rest.to_string())),
+        "WORKSPACE" | "WORKSPACES" => Some(Command::Workspace(rest.to_string())),
+        "CONVERT" if !rest.is_empty() => Some(Command::Convert(rest.to_string())),
+        "GROUPBY" | "GROUP" => Some(Command::GroupBy(rest.to_string())),
+        "ZIPEDIT" if !rest.is_empty() => Some(Command::ZipEdit(rest.to_string())),
+        "NETTREE" => Some(Command::NetTree),
+        "UNC" => Some(Command::UncCmd(rest.to_string())),
         "SHARE" if rest.is_empty() => Some(Command::Share),
         "OPENWITH" if rest.is_empty() => Some(Command::OpenWith),
         "PIN" if rest.is_empty() => Some(Command::Pin(Some(true))),
@@ -3509,6 +3527,51 @@ impl App {
                     HelperReply::Status
                 }
             }
+            Command::Tag(rest) => {
+                self.pending = None;
+                self.cmd_tag(&rest);
+                HelperReply::Status
+            }
+            Command::Shelf(rest) => {
+                self.pending = None;
+                if self.cmd_shelf(&rest) {
+                    self.pending = Some(Pending::Status);
+                    HelperReply::Pending
+                } else {
+                    HelperReply::Status
+                }
+            }
+            Command::Workspace(rest) => {
+                self.pending = None;
+                self.cmd_workspace(&rest);
+                HelperReply::Status
+            }
+            Command::Convert(rest) => {
+                self.pending = None;
+                self.cmd_convert(&rest);
+                HelperReply::Status
+            }
+            Command::GroupBy(rest) => {
+                self.pending = None;
+                self.open_groupby_panel(&rest);
+                HelperReply::Status
+            }
+            Command::ZipEdit(rest) => {
+                self.pending = None;
+                self.cmd_zipedit(&rest);
+                HelperReply::Status
+            }
+            Command::NetTree => {
+                self.pending = None;
+                let mut wait = false;
+                self.open_panel(PanelKind::Network, &mut wait);
+                HelperReply::Status
+            }
+            Command::UncCmd(rest) => {
+                self.pending = None;
+                self.cmd_unc(&rest);
+                HelperReply::Status
+            }
             Command::Drop { dest, sources } => {
                 self.pending = None;
                 if self.drop_copy_to(&dest, &sources) {
@@ -3976,7 +4039,7 @@ impl App {
             Command::PanelField(n, text) => {
                 self.pending = None;
                 if let Some(p) = self.ui3.panel.as_mut() {
-                    if matches!(p.kind, PanelKind::Jobs | PanelKind::Rename | PanelKind::MapNetwork) && n < p.inputs.len() {
+                    if matches!(p.kind, PanelKind::Jobs | PanelKind::Rename | PanelKind::MapNetwork | PanelKind::Tags | PanelKind::Workspaces | PanelKind::Convert | PanelKind::ZipEdit | PanelKind::Unc) && n < p.inputs.len() {
                         p.inputs[n] = TextEdit::new(&text);
                         p.confirm = None;
                     }
@@ -4575,6 +4638,38 @@ impl App {
                     SidebarRowKind::Home => {
                         let mut wait = false;
                         self.open_panel(PanelKind::Home, &mut wait);
+                    }
+                    SidebarRowKind::Shelf => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::Shelf, &mut wait);
+                    }
+                    SidebarRowKind::Tags => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::Tags, &mut wait);
+                    }
+                    SidebarRowKind::Workspaces => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::Workspaces, &mut wait);
+                    }
+                    SidebarRowKind::Convert => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::Convert, &mut wait);
+                    }
+                    SidebarRowKind::GroupBy => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::GroupBy, &mut wait);
+                    }
+                    SidebarRowKind::ZipEdit => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::ZipEdit, &mut wait);
+                    }
+                    SidebarRowKind::NetworkTree => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::Network, &mut wait);
+                    }
+                    SidebarRowKind::ShellFolders => {
+                        let mut wait = false;
+                        self.open_panel(PanelKind::ShellFolders, &mut wait);
                     }
                     SidebarRowKind::HeaderLibraries => {}
                     SidebarRowKind::Library(i) => {
@@ -8462,6 +8557,51 @@ fn state_name(l: &LoadState) -> &'static str {
     }
 }
 
+fn parse_sort_key(s: &str) -> SortKey {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "size" => SortKey::Size,
+        "date" | "modified" => SortKey::DateModified,
+        "type" => SortKey::Type,
+        _ => SortKey::Name,
+    }
+}
+
+fn view_mode_name(v: ViewMode) -> &'static str {
+    match v {
+        ViewMode::Details => "details",
+        ViewMode::List => "list",
+        ViewMode::Tiles => "tiles",
+        ViewMode::Grid => "grid",
+        ViewMode::Columns => "columns",
+    }
+}
+
+fn expand_env_vars(input: &str) -> String {
+    let mut out = String::new();
+    let mut rest = input;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        if let Some(end) = after.find('%') {
+            let name = &after[..end];
+            match std::env::var(name) {
+                Ok(v) => out.push_str(&v),
+                Err(_) => {
+                    out.push('%');
+                    out.push_str(name);
+                    out.push('%');
+                }
+            }
+            rest = &after[end + 1..];
+        } else {
+            out.push_str(&rest[start..]);
+            rest = "";
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn sort_name(k: SortKey) -> &'static str {
     match k {
         SortKey::Name => "name",
@@ -8696,6 +8836,14 @@ impl App {
                 SidebarRowKind::NetworkShare(ni) => ("network_share", self.sidebar.network.get(ni).map(|x| x.path.clone()).unwrap_or_default()),
                 SidebarRowKind::RecycleBin => ("recycle_bin", "panel:recyclebin".to_string()),
                 SidebarRowKind::Home => ("home", String::new()),
+                SidebarRowKind::Shelf => ("shelf", "panel:shelf".to_string()),
+                SidebarRowKind::Tags => ("tags", "panel:tags".to_string()),
+                SidebarRowKind::Workspaces => ("workspaces", "panel:workspaces".to_string()),
+                SidebarRowKind::Convert => ("convert", "panel:convert".to_string()),
+                SidebarRowKind::GroupBy => ("groupby", "panel:groupby".to_string()),
+                SidebarRowKind::ZipEdit => ("zipedit", "panel:zipedit".to_string()),
+                SidebarRowKind::NetworkTree => ("network_tree", "panel:networktree".to_string()),
+                SidebarRowKind::ShellFolders => ("shellfolders", "panel:shellfolders".to_string()),
                 SidebarRowKind::HeaderLibraries => ("libraries_header", String::new()),
                 SidebarRowKind::Library(li) => ("library", self.sidebar.libraries.get(li).map(|x| x.path.clone()).unwrap_or_default()),
                 SidebarRowKind::ControlPanel => ("control_panel", String::new()),
@@ -9826,6 +9974,519 @@ impl App {
         self.ui3.vault.entries.get(p.sel).cloned()
     }
 
+    /// Selected paths of the focused pane; falls back to the focused row or
+    /// the open folder so panels work without an explicit selection.
+    fn panel_targets(&self) -> Vec<String> {
+        let mut targets = self.selected_paths(self.focused);
+        if targets.is_empty() {
+            let t = self.menu_target();
+            if !t.is_empty() {
+                targets.push(t);
+            }
+        }
+        targets
+    }
+
+    fn panel_input(&self, n: usize) -> String {
+        self.ui3.panel.as_ref().and_then(|p| p.inputs.get(n)).map(|e| e.text().to_string()).unwrap_or_default()
+    }
+
+    fn refresh_tags_panel(&mut self, targets: &[String]) {
+        let rows: Vec<(String, String)> = targets
+            .iter()
+            .map(|t| {
+                let label = Path::new(t).file_name().and_then(|n| n.to_str()).map(str::to_string).unwrap_or_else(|| t.clone());
+                let tags = extras::tags_for(&self.local_dir, t);
+                let detail = if tags.is_empty() { "(no tags)".to_string() } else { tags.join(", ") };
+                (label, detail)
+            })
+            .collect();
+        if let Some(p) = self.ui3.panel.as_mut() {
+            p.extra_rows = rows;
+            p.sel = p.sel.min(p.extra_rows.len().saturating_sub(1));
+            p.message = if p.extra_rows.is_empty() {
+                "Select a file or folder first.".into()
+            } else {
+                format!("Tags for {} item(s).", p.extra_rows.len())
+            };
+        }
+    }
+
+    fn refresh_workspaces_panel(&mut self) {
+        let list = extras::load_workspaces(&self.local_dir);
+        let rows: Vec<(String, String)> = list
+            .iter()
+            .map(|w| {
+                let tabs: usize = w.panes.iter().map(|p| p.tabs.len()).sum();
+                (w.name.clone(), format!("{} pane(s), {} tab(s)", w.panes.len(), tabs))
+            })
+            .collect();
+        if let Some(p) = self.ui3.panel.as_mut() {
+            p.extra_rows = rows;
+            p.sel = p.sel.min(p.extra_rows.len().saturating_sub(1));
+            p.message = if p.extra_rows.is_empty() {
+                "No saved workspaces yet. Enter a name and click Save.".into()
+            } else {
+                format!("{} workspace(s).", p.extra_rows.len())
+            };
+        }
+    }
+
+    fn refresh_shelf_panel(&mut self) {
+        let items = extras::load_shelf(&self.local_dir);
+        let rows: Vec<(String, String)> = items
+            .iter()
+            .map(|path| {
+                let label = Path::new(path).file_name().and_then(|n| n.to_str()).map(str::to_string).unwrap_or_else(|| path.clone());
+                (label, path.clone())
+            })
+            .collect();
+        if let Some(p) = self.ui3.panel.as_mut() {
+            p.extra_rows = rows;
+            p.sel = p.sel.min(p.extra_rows.len().saturating_sub(1));
+            p.message = if p.extra_rows.is_empty() {
+                "The Shelf is empty. Select files and click 'Add selected'.".into()
+            } else {
+                format!("{} item(s) on the Shelf.", p.extra_rows.len())
+            };
+        }
+    }
+
+    fn zipedit_target(&self) -> String {
+        if let Some(a) = self.archive_ref(self.focused) {
+            return a.archive;
+        }
+        let target = self.menu_target();
+        if target.to_ascii_lowercase().ends_with(".zip") && Path::new(&target).is_file() {
+            return target;
+        }
+        String::new()
+    }
+
+    fn refresh_zipedit_panel(&mut self) {
+        let archive = self.ui3.panel.as_ref().map(|p| p.extra_path.clone()).unwrap_or_default();
+        let (rows, msg) = if archive.is_empty() {
+            (Vec::new(), "Open a ZIP archive or select a .zip file first.".to_string())
+        } else {
+            match tools::zip_entries(Path::new(&archive)) {
+                Ok(list) => {
+                    let n = list.len();
+                    let rows: Vec<(String, String)> = list
+                        .into_iter()
+                        .map(|e| {
+                            let label = e.trim_end_matches('/').to_string();
+                            let label = if label.is_empty() { e.clone() } else { label };
+                            (label, e)
+                        })
+                        .collect();
+                    (rows, format!("{n} entry(s) in the archive."))
+                }
+                Err(e) => (Vec::new(), format!("ZIP edit: {e}")),
+            }
+        };
+        if let Some(p) = self.ui3.panel.as_mut() {
+            p.extra_rows = rows;
+            p.sel = p.sel.min(p.extra_rows.len().saturating_sub(1));
+            p.message = msg;
+        }
+    }
+
+    fn open_groupby_panel(&mut self, by: &str) {
+        let mut panel = Panel::new(PanelKind::GroupBy);
+        panel.extra_mode = "type".into();
+        self.ui3.panel = Some(panel);
+        self.refresh_groupby_rows(by);
+    }
+
+    fn refresh_groupby_rows(&mut self, by: &str) {
+        let by = match by.trim().to_ascii_lowercase().as_str() {
+            "date" => "date",
+            "size" => "size",
+            "name" | "letter" | "first-letter" => "name",
+            _ => "type",
+        };
+        let mut inputs = Vec::new();
+        {
+            let p = &self.panes[self.focused];
+            if p.search.results.is_none() {
+                let arena = &p.list.arena;
+                for &ri in arena.order() {
+                    let m = arena.meta(ri as usize);
+                    inputs.push(extras::GroupInput {
+                        name: arena.name(ri as usize).to_string(),
+                        is_dir: m.is_dir(),
+                        size: m.size,
+                        mtime: m.mtime,
+                    });
+                }
+            }
+        }
+        let groups = extras::group_entries(&inputs, by);
+        let rows: Vec<(String, String)> = groups
+            .iter()
+            .map(|(label, count, bytes)| (label.clone(), format!("{count} item(s) \u{00B7} {}", ui3::size_text(*bytes))))
+            .collect();
+        if let Some(p) = self.ui3.panel.as_mut() {
+            p.extra_mode = by.to_string();
+            p.message = format!("{} item(s) in {} group(s), by {by}.", inputs.len(), rows.len());
+            p.extra_rows = rows;
+            p.sel = 0;
+        }
+    }
+
+    fn cmd_tag(&mut self, rest: &str) {
+        let mut it = rest.trim().splitn(2, char::is_whitespace);
+        let op = it.next().unwrap_or("").to_ascii_lowercase();
+        let arg = it.next().unwrap_or("").trim();
+        let targets = self.panel_targets();
+        if targets.is_empty() {
+            self.finish_extra("Select a file or folder first.".into());
+            return;
+        }
+        let tags: Vec<String> = arg
+            .split(|c| c == ',' || c == ';')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut err = None;
+        let mut last = Vec::new();
+        for t in &targets {
+            match op.as_str() {
+                "add" | "set" => match extras::add_tags(&self.local_dir, t, &tags) {
+                    Ok(v) => last = v,
+                    Err(e) => err = Some(e),
+                },
+                "remove" | "rm" | "del" | "delete" => match extras::remove_tags(&self.local_dir, t, &tags) {
+                    Ok(v) => last = v,
+                    Err(e) => err = Some(e),
+                },
+                "clear" => {
+                    if let Err(e) = extras::clear_tags(&self.local_dir, t) {
+                        err = Some(e);
+                    }
+                    last = Vec::new();
+                }
+                _ => last = extras::tags_for(&self.local_dir, t),
+            }
+        }
+        let msg = if let Some(e) = err {
+            format!("Tag: {e}")
+        } else {
+            match op.as_str() {
+                "add" | "set" => format!("Tagged {} item(s): {}", targets.len(), tags.join(", ")),
+                "remove" | "rm" | "del" | "delete" => format!("Removed tags from {} item(s).", targets.len()),
+                "clear" => format!("Cleared tags on {} item(s).", targets.len()),
+                _ => format!("Tags for {}: {}", targets.len(), if last.is_empty() { "(none)".to_string() } else { last.join(", ") }),
+            }
+        };
+        if self.ui3.panel_kind() == Some(PanelKind::Tags) {
+            self.refresh_tags_panel(&targets);
+            self.set_panel_message(&msg);
+        }
+        self.finish_extra(msg);
+    }
+
+    fn cmd_shelf(&mut self, rest: &str) -> bool {
+        let mut it = rest.trim().splitn(2, char::is_whitespace);
+        let op = it.next().unwrap_or("").to_ascii_lowercase();
+        let arg = it.next().unwrap_or("").trim();
+        match op.as_str() {
+            "add" => {
+                let paths = self.selected_paths(self.focused);
+                if paths.is_empty() {
+                    self.finish_extra("Select one or more items first.".into());
+                } else {
+                    let mut items = extras::load_shelf(&self.local_dir);
+                    let before = items.len();
+                    for path in paths {
+                        if !items.iter().any(|x| x.eq_ignore_ascii_case(&path)) {
+                            items.push(path);
+                        }
+                    }
+                    let added = items.len() - before;
+                    let msg = match extras::save_shelf(&self.local_dir, &items) {
+                        Ok(()) => format!("Added {added} item(s) to the Shelf."),
+                        Err(e) => format!("Shelf: {e}"),
+                    };
+                    self.refresh_shelf_panel();
+                    self.finish_extra(msg);
+                }
+                false
+            }
+            "remove" | "rm" => {
+                let mut items = extras::load_shelf(&self.local_dir);
+                let idx = arg.parse::<usize>().ok().and_then(|n| if n >= 1 && n <= items.len() { Some(n - 1) } else { None });
+                if let Some(i) = idx {
+                    items.remove(i);
+                    let _ = extras::save_shelf(&self.local_dir, &items);
+                    self.refresh_shelf_panel();
+                    self.finish_extra("Removed the item from the Shelf.".into());
+                } else {
+                    self.finish_extra("Shelf: give an item number from 1.".into());
+                }
+                false
+            }
+            "clear" => {
+                let _ = extras::save_shelf(&self.local_dir, &[]);
+                self.refresh_shelf_panel();
+                self.finish_extra("The Shelf is empty.".into());
+                false
+            }
+            "copy" | "move" | "paste" => {
+                let items = extras::load_shelf(&self.local_dir);
+                let dest = self.panes[self.focused].list.folder.clone().unwrap_or_default();
+                if items.is_empty() {
+                    self.finish_extra("The Shelf is empty.".into());
+                    false
+                } else if dest.is_empty() || self.archive_ref(self.focused).is_some() {
+                    self.finish_extra("Open a normal folder to copy or move Shelf items.".into());
+                    false
+                } else {
+                    let cut = op == "move";
+                    let started = self.begin_transfer(items, dest, cut, true);
+                    if !started && self.pending_conflict.is_none() {
+                        self.finish_extra("The file action could not start.".into());
+                    }
+                    started
+                }
+            }
+            _ => {
+                let mut wait = false;
+                self.open_panel(PanelKind::Shelf, &mut wait);
+                false
+            }
+        }
+    }
+
+    fn capture_workspace(&self, name: &str) -> Result<extras::Workspace, String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Enter a workspace name.".into());
+        }
+        let mut panes = Vec::new();
+        for p in &self.panes {
+            let tabs: Vec<extras::WsTab> = p
+                .tabs
+                .tabs
+                .iter()
+                .filter_map(|t| {
+                    t.folder.as_ref().map(|f| extras::WsTab { folder: f.clone(), title: t.title.clone().unwrap_or_default() })
+                })
+                .collect();
+            let at = p.tabs.active();
+            panes.push(extras::WsPane {
+                tabs,
+                active: p.tabs.active,
+                view: view_mode_name(p.view).to_string(),
+                sort_key: sort_name(at.sort.key).to_string(),
+                sort_desc: at.sort.descending,
+            });
+        }
+        Ok(extras::Workspace { name: name.to_string(), panes, focused: self.focused })
+    }
+
+    fn apply_workspace(&mut self, ws: &extras::Workspace) {
+        if ws.panes.len() > 1 && self.panes.len() == 1 {
+            self.save_active_tab(self.focused);
+            self.set_dual(true);
+        }
+        let n = ws.panes.len().min(self.panes.len());
+        for i in 0..n {
+            let wp = &ws.panes[i];
+            let key = parse_sort_key(&wp.sort_key);
+            let sort = SortSpec { key, descending: wp.sort_desc, folders_first: true };
+            let tabs: Vec<Tab> = wp
+                .tabs
+                .iter()
+                .filter(|t| !t.folder.trim().is_empty())
+                .map(|t| {
+                    let mut tab = Tab::new(Some(t.folder.clone()), sort);
+                    if !t.title.trim().is_empty() {
+                        tab.title = Some(t.title.clone());
+                    }
+                    tab
+                })
+                .collect();
+            if tabs.is_empty() {
+                continue;
+            }
+            let active = wp.active.min(tabs.len() - 1);
+            let view = parse_view(&wp.view).unwrap_or(ViewMode::Details);
+            let (folder, elapsed) = {
+                let p = &mut self.panes[i];
+                p.tabs = Tabs { tabs, active };
+                p.view = view;
+                p.list.sort = sort;
+                (p.tabs.active().folder.clone().unwrap_or_default(), true)
+            };
+            if elapsed {
+                let _ = self.navigate_to(i, &folder);
+            }
+        }
+        self.focused = ws.focused.min(self.panes.len().saturating_sub(1));
+        self.invalidate();
+    }
+
+    fn cmd_workspace(&mut self, rest: &str) {
+        let mut it = rest.trim().splitn(2, char::is_whitespace);
+        let op = it.next().unwrap_or("").to_ascii_lowercase();
+        let arg = it.next().unwrap_or("").trim();
+        match op.as_str() {
+            "save" => {
+                let msg = match self.capture_workspace(arg).and_then(|ws| extras::save_workspace(&self.local_dir, &ws)) {
+                    Ok(()) => format!("Saved workspace {}.", arg),
+                    Err(e) => format!("Workspace: {e}"),
+                };
+                self.refresh_workspaces_panel();
+                if self.ui3.panel_kind() == Some(PanelKind::Workspaces) {
+                    self.set_panel_message(&msg);
+                }
+                self.finish_extra(msg);
+            }
+            "open" | "load" => {
+                let list = extras::load_workspaces(&self.local_dir);
+                if let Some(ws) = list.iter().find(|w| w.name.eq_ignore_ascii_case(arg)).cloned() {
+                    self.apply_workspace(&ws);
+                    self.finish_extra(format!("Opened workspace {}.", ws.name));
+                } else {
+                    self.finish_extra(format!("Workspace not found: {arg}"));
+                }
+            }
+            "delete" | "del" | "rm" => {
+                let msg = match extras::delete_workspace(&self.local_dir, arg) {
+                    Ok(true) => format!("Deleted workspace {arg}."),
+                    Ok(false) => format!("Workspace not found: {arg}"),
+                    Err(e) => format!("Workspace: {e}"),
+                };
+                self.refresh_workspaces_panel();
+                self.finish_extra(msg);
+            }
+            _ => {
+                let mut wait = false;
+                self.open_panel(PanelKind::Workspaces, &mut wait);
+                if self.ui3.panel_kind() == Some(PanelKind::Workspaces) {
+                    let first = self.ui3.panel.as_ref().and_then(|p| p.extra_rows.first()).map(|r| r.0.clone()).unwrap_or_default();
+                    self.set_panel_message(&format!("Workspaces ({})", if first.is_empty() { "none saved".to_string() } else { format!("first: {first}") }));
+                }
+            }
+        }
+    }
+
+    fn run_convert(&self, src: &str, dest: &str, fmt: &str) -> (String, Option<String>) {
+        let src = src.trim();
+        if src.is_empty() {
+            return ("Convert: enter a source file.".into(), None);
+        }
+        let mut fmt = fmt.trim().trim_start_matches('.').to_ascii_lowercase();
+        if fmt.is_empty() {
+            return ("Convert: enter an output format.".into(), None);
+        }
+        let source = Path::new(src);
+        let dest_path = if dest.trim().is_empty() {
+            extras::default_converted_dest(source, &fmt)
+        } else {
+            Path::new(dest.trim()).to_path_buf()
+        };
+        if fmt.is_empty() {
+            fmt = dest_path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        }
+        match extras::convert_file(source, &dest_path, &fmt) {
+            Ok(msg) => (format!("Converted: {msg}"), Some(dest_path.to_string_lossy().into_owned())),
+            Err(e) => (format!("Convert: {e}"), None),
+        }
+    }
+
+    fn cmd_convert(&mut self, rest: &str) {
+        let parts: Vec<&str> = rest.split('|').collect();
+        let (src, dest, fmt) = match parts.len() {
+            0 | 1 => (String::new(), String::new(), String::new()),
+            2 => (parts[0].to_string(), String::new(), parts[1].to_string()),
+            _ => (parts[0].to_string(), parts[1].to_string(), parts[2].to_string()),
+        };
+        let (msg, out) = self.run_convert(&src, &dest, &fmt);
+        if self.ui3.panel_kind() == Some(PanelKind::Convert) {
+            if let Some(p) = self.ui3.panel.as_mut() {
+                p.extra_rows = out.map(|path| vec![("Output".to_string(), path)]).unwrap_or_default();
+            }
+            self.set_panel_message(&msg);
+        }
+        if msg.starts_with("Converted:") && self.interactive {
+            let _ = self.refresh(self.focused);
+        }
+        self.finish_extra(msg);
+    }
+
+    fn cmd_zipedit(&mut self, rest: &str) {
+        let mut it = rest.trim().splitn(2, char::is_whitespace);
+        let op = it.next().unwrap_or("").to_ascii_lowercase();
+        let arg = it.next().unwrap_or("").trim();
+        let parts: Vec<&str> = arg.split('|').collect();
+        let msg = match op.as_str() {
+            "add" => {
+                if parts.len() < 2 || parts[0].trim().is_empty() || parts[1].trim().is_empty() {
+                    "ZIPEDIT add: use ZIPEDIT add <archive.zip>|<local path>|<entry name>".to_string()
+                } else {
+                    let entry = parts.get(2).map(|s| s.trim()).filter(|s| !s.is_empty());
+                    match extras::zip_add(Path::new(parts[0].trim()), Path::new(parts[1].trim()), entry) {
+                        Ok(m) => m,
+                        Err(e) => format!("ZIP edit: {e}"),
+                    }
+                }
+            }
+            "del" | "delete" | "remove" | "rm" => {
+                if parts.len() < 2 || parts[0].trim().is_empty() {
+                    "ZIPEDIT del: use ZIPEDIT del <archive.zip>|<entry name>[|<entry name>...]".to_string()
+                } else {
+                    let entries: Vec<String> = parts[1..].iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                    match extras::zip_delete(Path::new(parts[0].trim()), &entries) {
+                        Ok(m) => m,
+                        Err(e) => format!("ZIP edit: {e}"),
+                    }
+                }
+            }
+            _ => {
+                let mut wait = false;
+                self.open_panel(PanelKind::ZipEdit, &mut wait);
+                "ZIP editor".to_string()
+            }
+        };
+        if self.ui3.panel_kind() == Some(PanelKind::ZipEdit) {
+            self.refresh_zipedit_panel();
+            self.set_panel_message(&msg);
+        }
+        if (op == "add" || op == "del" || op == "delete" || op == "remove" || op == "rm") && self.interactive {
+            let _ = self.refresh(self.focused);
+        }
+        self.finish_extra(msg);
+    }
+
+    fn cmd_unc(&mut self, rest: &str) {
+        if rest.trim().is_empty() {
+            let mut wait = false;
+            self.open_panel(PanelKind::Unc, &mut wait);
+            self.finish_extra("UNC credentials panel".into());
+            return;
+        }
+        let parts: Vec<&str> = rest.split('|').collect();
+        let share = parts.first().copied().unwrap_or("");
+        let user = parts.get(1).copied().unwrap_or("");
+        let pass = parts.get(2).copied().unwrap_or("");
+        let msg = match extras::connect_unc(share, user, pass) {
+            Ok(remote) => format!("Connected to {remote}."),
+            Err(e) => format!("UNC: {e}"),
+        };
+        if self.ui3.panel_kind() == Some(PanelKind::Unc) {
+            self.set_panel_message(&msg);
+        }
+        self.finish_extra(msg);
+    }
+
+    fn finish_extra(&mut self, msg: String) {
+        self.notice = Some(msg);
+        self.update_metrics();
+        self.invalidate();
+    }
+
     fn set_panel_message(&mut self, msg: &str) {
         if let Some(p) = self.ui3.panel.as_mut() {
             p.message = msg.to_string();
@@ -9938,9 +10599,84 @@ impl App {
                     } else {
                         panel.prop_path = target.clone();
                         panel.prop_rows = properties_rows(&target);
+                        let tags = extras::tags_for(&self.local_dir, &target);
+                        if !tags.is_empty() {
+                            panel.prop_rows.push(("Tags".into(), tags.join(", ")));
+                        }
                         panel.message = "Read-only view. Use Windows Properties for the full system dialog.".into();
                     }
                 }
+                self.ui3.panel = Some(panel);
+            }
+            PanelKind::Tags => {
+                let targets = self.panel_targets();
+                let mut panel = Panel::new(PanelKind::Tags);
+                panel.inputs = vec![TextEdit::new("")];
+                panel.focus_row = Some(0);
+                self.ui3.panel = Some(panel);
+                self.refresh_tags_panel(&targets);
+                if targets.is_empty() {
+                    self.set_panel_message("Select a file or folder first.");
+                }
+            }
+            PanelKind::Workspaces => {
+                let mut panel = Panel::new(PanelKind::Workspaces);
+                panel.inputs = vec![TextEdit::new("")];
+                panel.focus_row = Some(0);
+                self.ui3.panel = Some(panel);
+                self.refresh_workspaces_panel();
+            }
+            PanelKind::Shelf => {
+                self.ui3.panel = Some(Panel::new(PanelKind::Shelf));
+                self.refresh_shelf_panel();
+            }
+            PanelKind::Convert => {
+                let mut panel = Panel::new(PanelKind::Convert);
+                let target = self.menu_target();
+                let src = if Path::new(&target).is_file() { target } else { String::new() };
+                panel.inputs = vec![TextEdit::new(&src), TextEdit::new(""), TextEdit::new("")];
+                panel.focus_row = Some(0);
+                panel.message = format!("Built-in formats: {}", extras::supported_formats().join(", "));
+                self.ui3.panel = Some(panel);
+            }
+            PanelKind::GroupBy => {
+                self.open_groupby_panel("");
+            }
+            PanelKind::ZipEdit => {
+                let archive = self.zipedit_target();
+                let mut panel = Panel::new(PanelKind::ZipEdit);
+                panel.extra_path = archive;
+                panel.inputs = vec![TextEdit::new(""), TextEdit::new("")];
+                panel.focus_row = Some(0);
+                self.ui3.panel = Some(panel);
+                self.refresh_zipedit_panel();
+            }
+            PanelKind::Network => {
+                let mut panel = Panel::new(PanelKind::Network);
+                panel.message = "Listing network items...".into();
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let _ = tx.send(extras::network_tree());
+                });
+                let rows = rx.recv_timeout(std::time::Duration::from_millis(1500)).unwrap_or_default();
+                panel.extra_rows = rows;
+                panel.message = if panel.extra_rows.is_empty() {
+                    "No network shares found (or the network did not answer in time).".into()
+                } else {
+                    format!("{} network item(s). Select one and click Open.", panel.extra_rows.len())
+                };
+                self.ui3.panel = Some(panel);
+            }
+            PanelKind::Unc => {
+                let mut panel = Panel::new(PanelKind::Unc);
+                panel.inputs = vec![TextEdit::new(""), TextEdit::new(""), TextEdit::new("")];
+                panel.focus_row = Some(0);
+                self.ui3.panel = Some(panel);
+            }
+            PanelKind::ShellFolders => {
+                let mut panel = Panel::new(PanelKind::ShellFolders);
+                panel.extra_rows = extras::shell_namespaces().into_iter().map(|(label, target, mode)| (label.to_string(), format!("{target} ({mode})"))).collect();
+                panel.message = format!("{} shell folder(s).", panel.extra_rows.len());
                 self.ui3.panel = Some(panel);
             }
             PanelKind::Conflict | PanelKind::Progress => {}
@@ -10088,6 +10824,10 @@ impl App {
                 PanelKind::MapNetwork => false,
                 PanelKind::ControlPanel => true,
                 PanelKind::Properties => false,
+                PanelKind::Tags | PanelKind::Workspaces | PanelKind::Shelf | PanelKind::GroupBy | PanelKind::ZipEdit | PanelKind::Network | PanelKind::ShellFolders => {
+                    self.ui3.panel.as_ref().map_or(false, |p| !p.extra_rows.is_empty())
+                }
+                PanelKind::Convert | PanelKind::Unc => false,
             };
             let row_idx = rects.first_row + i;
             if selectable && row_idx < view.rows.len() && !view.rows[row_idx].header {
@@ -10635,6 +11375,313 @@ impl App {
                 }
                 _ => self.ui3.close_panel(),
             },
+            PanelKind::Tags => match idx {
+                0 => {
+                    let targets = self.panel_targets();
+                    let tags = self.ui3.panel.as_ref().and_then(|p| p.inputs.first()).map(|e| e.text().to_string()).unwrap_or_default();
+                    let list: Vec<String> = tags.split(|c| c == ',' || c == ';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                    if targets.is_empty() {
+                        self.set_panel_message("Select a file or folder first.");
+                    } else if list.is_empty() {
+                        self.set_panel_message("Enter one or more tags first.");
+                    } else {
+                        let mut err = None;
+                        for t in &targets {
+                            if let Err(e) = extras::add_tags(&self.local_dir, t, &list) {
+                                err = Some(e);
+                            }
+                        }
+                        self.refresh_tags_panel(&targets);
+                        self.set_panel_message(&match err {
+                            Some(e) => format!("Tag: {e}"),
+                            None => format!("Tagged {} item(s): {}", targets.len(), list.join(", ")),
+                        });
+                    }
+                }
+                1 => {
+                    let targets = self.panel_targets();
+                    let tags = self.ui3.panel.as_ref().and_then(|p| p.inputs.first()).map(|e| e.text().to_string()).unwrap_or_default();
+                    let list: Vec<String> = tags.split(|c| c == ',' || c == ';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                    if targets.is_empty() {
+                        self.set_panel_message("Select a file or folder first.");
+                    } else if list.is_empty() {
+                        self.set_panel_message("Enter one or more tags first.");
+                    } else {
+                        let mut err = None;
+                        for t in &targets {
+                            if let Err(e) = extras::remove_tags(&self.local_dir, t, &list) {
+                                err = Some(e);
+                            }
+                        }
+                        self.refresh_tags_panel(&targets);
+                        self.set_panel_message(&match err {
+                            Some(e) => format!("Tag: {e}"),
+                            None => format!("Removed tags from {} item(s).", targets.len()),
+                        });
+                    }
+                }
+                2 => {
+                    let targets = self.panel_targets();
+                    for t in &targets {
+                        let _ = extras::clear_tags(&self.local_dir, t);
+                    }
+                    self.refresh_tags_panel(&targets);
+                    self.set_panel_message(&format!("Cleared tags on {} item(s).", targets.len()));
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::Workspaces => match idx {
+                0 => {
+                    let name = self.ui3.panel.as_ref().and_then(|p| p.inputs.first()).map(|e| e.text().to_string()).unwrap_or_default();
+                    match self.capture_workspace(&name).and_then(|ws| extras::save_workspace(&self.local_dir, &ws)) {
+                        Ok(()) => {
+                            self.refresh_workspaces_panel();
+                            self.set_panel_message(&format!("Saved workspace {}.", name.trim()));
+                        }
+                        Err(e) => self.set_panel_message(&format!("Workspace: {e}")),
+                    }
+                }
+                1 => {
+                    let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
+                    let list = extras::load_workspaces(&self.local_dir);
+                    if let Some(ws) = list.get(sel).cloned() {
+                        self.apply_workspace(&ws);
+                        self.ui3.close_panel();
+                        self.notice = Some(format!("Opened workspace {}.", ws.name));
+                        self.update_metrics();
+                    } else {
+                        self.set_panel_message("Select a workspace first.");
+                    }
+                }
+                2 => {
+                    let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
+                    let list = extras::load_workspaces(&self.local_dir);
+                    if let Some(ws) = list.get(sel) {
+                        let name = ws.name.clone();
+                        match extras::delete_workspace(&self.local_dir, &name) {
+                            Ok(_) => {
+                                self.refresh_workspaces_panel();
+                                self.set_panel_message(&format!("Deleted workspace {name}."));
+                            }
+                            Err(e) => self.set_panel_message(&format!("Workspace: {e}")),
+                        }
+                    } else {
+                        self.set_panel_message("Select a workspace first.");
+                    }
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::Shelf => match idx {
+                0 => {
+                    let paths = self.selected_paths(self.focused);
+                    if paths.is_empty() {
+                        self.set_panel_message("Select one or more items first.");
+                    } else {
+                        let mut items = extras::load_shelf(&self.local_dir);
+                        let before = items.len();
+                        for path in paths {
+                            if !items.iter().any(|x| x.eq_ignore_ascii_case(&path)) {
+                                items.push(path);
+                            }
+                        }
+                        let added = items.len() - before;
+                        match extras::save_shelf(&self.local_dir, &items) {
+                            Ok(()) => {
+                                self.refresh_shelf_panel();
+                                self.set_panel_message(&format!("Added {added} item(s) to the Shelf."));
+                            }
+                            Err(e) => self.set_panel_message(&format!("Shelf: {e}")),
+                        }
+                    }
+                }
+                1 | 2 => {
+                    let items = extras::load_shelf(&self.local_dir);
+                    let dest = self.panes[self.focused].list.folder.clone().unwrap_or_default();
+                    if items.is_empty() {
+                        self.set_panel_message("The Shelf is empty.");
+                    } else if dest.is_empty() || self.archive_ref(self.focused).is_some() {
+                        self.set_panel_message("Open a normal folder to copy or move Shelf items.");
+                    } else {
+                        let cut = idx == 2;
+                        let started = self.begin_transfer(items, dest, cut, true);
+                        if started {
+                            self.set_panel_message(if cut { "Moving Shelf items..." } else { "Copying Shelf items..." });
+                            wait = true;
+                        } else if !self.pending_conflict.is_some() {
+                            self.set_panel_message("The file action could not start.");
+                        }
+                    }
+                }
+                3 => {
+                    let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
+                    let mut items = extras::load_shelf(&self.local_dir);
+                    if sel < items.len() {
+                        items.remove(sel);
+                        let _ = extras::save_shelf(&self.local_dir, &items);
+                        self.refresh_shelf_panel();
+                        if let Some(p) = self.ui3.panel.as_mut() {
+                            p.sel = p.sel.min(p.extra_rows.len().saturating_sub(1));
+                        }
+                        self.set_panel_message("Removed the item from the Shelf.");
+                    } else {
+                        self.set_panel_message("Select a Shelf item first.");
+                    }
+                }
+                4 => {
+                    let _ = extras::save_shelf(&self.local_dir, &[]);
+                    self.refresh_shelf_panel();
+                    self.set_panel_message("The Shelf is empty.");
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::Convert => match idx {
+                0 => {
+                    let src = self.panel_input(0);
+                    let fmt = self.panel_input(1);
+                    let dest = self.panel_input(2);
+                    let (msg, out) = self.run_convert(&src, &dest, &fmt);
+                    if let Some(p) = self.ui3.panel.as_mut() {
+                        p.extra_rows = out.map(|path| vec![("Output".to_string(), path)]).unwrap_or_default();
+                    }
+                    self.set_panel_message(&msg);
+                    if self.interactive {
+                        let _ = self.refresh(self.focused);
+                    }
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::GroupBy => match idx {
+                0 => self.refresh_groupby_rows("type"),
+                1 => self.refresh_groupby_rows("date"),
+                2 => self.refresh_groupby_rows("size"),
+                3 => self.refresh_groupby_rows("name"),
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::ZipEdit => match idx {
+                0 => {
+                    let local = self.panel_input(0);
+                    let entry = self.panel_input(1);
+                    let archive = self.ui3.panel.as_ref().map(|p| p.extra_path.clone()).unwrap_or_default();
+                    let msg = if archive.is_empty() {
+                        "Open a ZIP archive or select a .zip file first.".to_string()
+                    } else if local.trim().is_empty() {
+                        "Enter a local file or folder to add.".to_string()
+                    } else {
+                        match extras::zip_add(Path::new(&archive), Path::new(local.trim()), if entry.trim().is_empty() { None } else { Some(entry.trim()) }) {
+                            Ok(m) => m,
+                            Err(e) => format!("ZIP edit: {e}"),
+                        }
+                    };
+                    self.refresh_zipedit_panel();
+                    self.set_panel_message(&msg);
+                    if self.interactive {
+                        let _ = self.refresh(self.focused);
+                    }
+                }
+                1 => {
+                    let archive = self.ui3.panel.as_ref().map(|p| p.extra_path.clone()).unwrap_or_default();
+                    let row = self.ui3.panel.as_ref().and_then(|p| p.extra_rows.get(p.sel)).map(|r| r.1.clone());
+                    match (archive.is_empty(), row) {
+                        (true, _) => self.set_panel_message("Open a ZIP archive first."),
+                        (false, None) => self.set_panel_message("Select an entry first."),
+                        (false, Some(name)) => {
+                            let key = format!("zipdel:{name}");
+                            let armed = self.ui3.panel.as_ref().and_then(|p| p.confirm.clone()).as_deref() == Some(key.as_str());
+                            if !armed {
+                                if let Some(p) = self.ui3.panel.as_mut() {
+                                    p.confirm = Some(key);
+                                }
+                                self.set_panel_message(&format!("Click 'Delete selected' again to delete {} from the archive.", name.trim_end_matches('/')));
+                            } else {
+                                if let Some(p) = self.ui3.panel.as_mut() {
+                                    p.confirm = None;
+                                }
+                                let msg = match extras::zip_delete(Path::new(&archive), &[name]) {
+                                    Ok(m) => m,
+                                    Err(e) => format!("ZIP edit: {e}"),
+                                };
+                                self.refresh_zipedit_panel();
+                                self.set_panel_message(&msg);
+                                if self.interactive {
+                                    let _ = self.refresh(self.focused);
+                                }
+                            }
+                        }
+                    }
+                }
+                2 => {
+                    self.refresh_zipedit_panel();
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::Network => match idx {
+                0 => {
+                    let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
+                    let row = self.ui3.panel.as_ref().and_then(|p| p.extra_rows.get(sel)).cloned();
+                    match row {
+                        Some((label, path)) if !path.is_empty() => {
+                            let started = self.navigate_to(self.focused, &path);
+                            if started {
+                                self.ui3.close_panel();
+                                wait = true;
+                            } else {
+                                self.set_panel_message(&format!("Could not open {label}."));
+                            }
+                        }
+                        _ => self.set_panel_message("Select a network item first."),
+                    }
+                }
+                1 => {
+                    self.open_panel(PanelKind::Unc, &mut wait);
+                }
+                2 => {
+                    self.open_panel(PanelKind::Network, &mut wait);
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::Unc => match idx {
+                0 => {
+                    let share = self.panel_input(0);
+                    let user = self.panel_input(1);
+                    let pass = self.panel_input(2);
+                    let msg = match extras::connect_unc(&share, &user, &pass) {
+                        Ok(remote) => format!("Connected to {remote}."),
+                        Err(e) => format!("UNC: {e}"),
+                    };
+                    if let Some(p) = self.ui3.panel.as_mut() {
+                        p.inputs[2] = TextEdit::new("");
+                    }
+                    self.set_panel_message(&msg);
+                }
+                _ => self.ui3.close_panel(),
+            },
+            PanelKind::ShellFolders => match idx {
+                0 => {
+                    let sel = self.ui3.panel.as_ref().map(|p| p.sel).unwrap_or(0);
+                    if let Some((label, target, mode)) = extras::shell_namespaces().get(sel).copied() {
+                        if mode == "shell" {
+                            if self.interactive {
+                                shell_open_page(self.hwnd, "explorer.exe", &format!("\"{target}\""));
+                                self.set_panel_message(&format!("Opened {label} in Windows Explorer."));
+                            } else {
+                                self.set_panel_message(&format!("{label} opens in Windows Explorer; it was not opened in helper mode."));
+                            }
+                        } else {
+                            let path = expand_env_vars(target);
+                            let started = self.navigate_to(self.focused, &path);
+                            if started {
+                                self.ui3.close_panel();
+                                wait = true;
+                            } else {
+                                self.set_panel_message(&format!("Could not open {label}."));
+                            }
+                        }
+                    } else {
+                        self.set_panel_message("Select a shell folder first.");
+                    }
+                }
+                _ => self.ui3.close_panel(),
+            },
             PanelKind::Updates => match idx {
                 0 => {
                     if self.ui3.update.busy {
@@ -10696,6 +11743,9 @@ impl App {
             Some(PanelKind::RecycleBin) => self.ui3.bin_entries.len(),
             Some(PanelKind::Home) => self.ui3.home_rows.len(),
             Some(PanelKind::ControlPanel) => ui3::CONTROL_ITEMS.len(),
+            Some(PanelKind::Tags | PanelKind::Workspaces | PanelKind::Shelf | PanelKind::GroupBy | PanelKind::ZipEdit | PanelKind::Network | PanelKind::ShellFolders) => {
+                self.ui3.panel.as_ref().map_or(0, |p| p.extra_rows.len())
+            }
             _ => 0,
         };
         match vk {
@@ -10747,7 +11797,7 @@ impl App {
                             _ => Some(0),
                         };
                     }
-                } else if self.ui3.panel_kind() == Some(PanelKind::MapNetwork) {
+                } else if matches!(self.ui3.panel_kind(), Some(PanelKind::MapNetwork | PanelKind::Tags | PanelKind::Workspaces | PanelKind::Convert | PanelKind::ZipEdit | PanelKind::Unc)) {
                     if let Some(p) = self.ui3.panel.as_mut() {
                         let n = p.inputs.len().max(1);
                         p.focus_row = Some(match p.focus_row {
@@ -10795,6 +11845,17 @@ impl App {
                     (Some(PanelKind::MapNetwork), Some(i)) if i + 1 < 4 => {
                         if let Some(p) = self.ui3.panel.as_mut() {
                             p.focus_row = Some(i + 1);
+                        }
+                    }
+                    (Some(k @ (PanelKind::Convert | PanelKind::ZipEdit | PanelKind::Unc)), Some(i)) => {
+                        let n = self.ui3.panel.as_ref().map(|p| p.inputs.len()).unwrap_or(0);
+                        if i + 1 < n {
+                            if let Some(p) = self.ui3.panel.as_mut() {
+                                p.focus_row = Some(i + 1);
+                            }
+                        } else {
+                            let _ = k;
+                            let _ = self.panel_activate(0);
                         }
                     }
                     (Some(PanelKind::Versions), _) => {
